@@ -17,7 +17,8 @@ Apple M3, 16 GB unified memory, macOS 26.5.1, Xcode 26.6 (17F113), macOS SDK 26.
 | [Engine automation](../Source/Zomb/Private/ZombAutomation.cpp) | `Scripts/ue-mac.sh test` passed `Zomb.Greybox.World` and `Zomb.Greybox.Play` at a 60 FPS cap. The play test sends key and mouse events and waits for real frames. The clock advanced and froze during pause, mouse up raised the view, a walker damaged the board from its slot, the pair breached, entered and hit the defender, two axe swings landed at least 175 ms after the click, and the defender walked to a plank and fitted a board at 18.6 s. |
 | Test command | The play test failed on the earlier inverted mouse mapping, but the script still returned 0 because the Mac editor drops the requested exit code. The script now requires the engine's passing verdict line. With one assertion broken on purpose it returned 1. |
 | Native session | A separate Metal session is recorded in [PR 10](https://github.com/JonathanZheng/Zomb/pull/10). It covered the route up A and down B, combat, death, restart, captures and one short timing sample. |
-| Still pending | A full 115 s run in the engine, the reverse route, repeatable opposing traffic, physical mouse play, muted playtests, packaging and a complete profile. No runtime baseline has been accepted. |
+| Full drills | Two full 115 s runs in one offscreen 2880 × 1864 editor-hosted session used simulated key presses and mouse movement only. In the first, the pair broke the outer board, the defender shot them, took a plank and held **E** for 3 s. The board was fitted at 11.53 s and the run ended as passed at 115.000 s with 100 health. The second ended as a held entrance at 115.000 s with both boards and 100 health. Both result screens were inspected. |
+| Still pending | The reverse route, repeatable opposing traffic, physical mouse play, muted playtests and a profile on mains power. No runtime baseline has been accepted. |
 
 ## Play and collision
 
@@ -36,8 +37,8 @@ Use a packaged Development build on the display's highest supported native mode.
 
 | Measurement | Current status |
 | --- | --- |
-| Panel and game output | 2880 × 1864 panel reported. The game viewport matched it offscreen. Physical one-to-one display output is unverified. |
-| Scene render pixels | 2880 × 1864 before post processing in the editor-hosted game. Repeat in a packaged build. |
+| Panel and game output | 2880 × 1864 panel reported. The game viewport matched it offscreen. In the default borderless window, with the desktop scaled to 1710 × 1107 points, it was 3420 × 2146. That is 37% more pixels than the panel has, and macOS then shrinks the picture. Unreal ignored a 2880 × 1864 request in that window and chose 1920 × 1200 in exclusive fullscreen. Set the macOS display scaling to its default before a native test and check the logged HUD canvas. |
+| Scene render pixels | 2880 × 1864 before post processing in the editor-hosted game. The new packaged runs confirmed a 2880 × 1864 offscreen viewport and HUD canvas. The packaged scene rectangle still needs a frame capture. |
 | Scaling | Primary 100%, secondary 1.0, dynamic resolution and temporal upsampling off in the same session. |
 | Saved image pixels | 2880 × 1864 in the inspected game captures. |
 | Other modes | 4K, 5K, 6K, 8K and higher modes untested. Include the exact panel mode where different. |
@@ -61,4 +62,83 @@ Use separate runs without screenshot capture. Select and record CPU, GPU, memory
 
 `-ZombProfile` records wall-clock game tick intervals, excluding pauses, with nearest-rank p50, p95 and p99, the largest process memory sample taken roughly once a second, and peak active walker count. The summary appears in the game log at death or at the cutoff. `Scripts/ue-mac.sh profile` is an editor-hosted diagnostic. Confirm presented frame times and memory peaks independently in the packaged build using [Unreal Insights](https://dev.epicgames.com/documentation/unreal-engine/unreal-insights-reference-in-unreal-engine-5) and a GPU profile.
 
-One 17 second editor-hosted sample under concurrent load had a p95 of 331.82 ms and missed the target. No packaged frame times, memory peaks or 60 FPS result are available. The provisional goal is p95 at or below 16.67 ms on every pass. Investigate game-thread work above 8 ms and GPU work above 15 ms separately. Full-siege acceptance still requires the [later waves and worst-case repeats](technical.md#performance-contract).
+`Scripts/ue-mac.sh profile` warns when macOS Low Power Mode is on. All measurements below were on battery. Mains power remains untested.
+
+### The first 6.5 FPS sample
+
+The first sessions were GPU limited. An Insights trace showed a median render thread wait of 97 ms per frame for the GPU against about 4 ms of game thread work. On battery with Low Power Mode enabled the median clock was 351 MHz across 622 samples above 55% GPU activity. The top state is 1338 MHz. No swap-outs or thermal warnings were recorded. Low Power Mode and competing GPU work are likely contributors. These sessions alone cannot separate their effects.
+
+Each row is a mean over the same camera path through the nave, aisle and gallery at 100% screen percentage unless noted. Repeated baselines in one session differed by about 8% either way, so smaller differences are not evidence.
+
+| Case, in Low Power Mode | GPU time |
+| --- | --- |
+| Editor-hosted, 2880 × 1864, three runs | 99, 98 and 99 ms, about 10 FPS |
+| Editor-hosted (`-game`), 2880 × 1864, additional passes with competing GPU work | 179, 132 and 94 ms |
+| Default window, 3420 × 2146, three runs | 156, 191 and 170 ms, 5 to 6.5 FPS |
+| 75% screen percentage | 57 ms |
+| 50% screen percentage | 27 ms |
+| All 21 lamps off, 2880 × 1620 | 31 ms, against 86 and 102 ms with them on |
+| Lamp radius halved, 2880 × 1620 | 56 ms |
+| HUD, FXAA, post processing, Nanite or translucency volume off | Within the noise |
+
+Removing all 21 lamps saved the most GPU time among the tested scene changes. Turning them down changes the look, so they are unchanged. Ambient occlusion supplies the contact shading that unshadowed lamps lack. Turning it off changed 62% to 73% of the pixels in four matched views, so it also stays.
+
+All these logs identify `UnrealEditor` with `-game`, including the additional passes previously labelled packaged. They cannot establish editor overhead or predict performance on mains.
+
+### Battery comparison
+
+Low Power Mode was likely a major contributor. With it off, the same full-resolution editor path ran about 2.6 times as fast. Median active GPU clocks in those passes were 345 to 349 MHz with the mode on and 1283 to 1338 MHz with it off. The 6.5 FPS sample also involved a larger window and competing GPU work. Thermal pressure and other GPU use varied, and the original offscreen sessions lack per-process GPU samples. An owner-controlled on/off/on repeat with comparable load and cooling would help isolate the effect.
+
+Both sets used UE 5.9.0 Development (CL 61469031), Metal driver 351.2 and the same game code. The retest relinked the editor with the saved temporary benchmark driver. The main plan warmed for 15 s then measured three 12 s camera passes per launch. The scale and lighting plans used 6 s passes and the window used three 7 s passes. The lighting plan reproduced the original 2880 × 1620 viewport. All other offscreen tests used 2880 × 1864. FPS uses recorded frame counts divided by elapsed frame time. GPU means above weight half-second path bins equally.
+
+For the new packaged passes, the live process ended in `Zomb.app/Contents/MacOS/Zomb`. The log showed `ExecutableName: Zomb`, `Build Configuration: Development`, `-installed` and a mounted `Zomb-Mac.pak`. There is no packaged Low Power Mode baseline.
+
+| Battery test | Editor, mode on (FPS) | Editor, mode off (FPS) | Packaged, mode off (FPS) |
+| --- | --- | --- | --- |
+| 2880 × 1864, median (range) | 9.95 (9.90 to 10.02) | 26.08 (24.63 to 28.74) | 24.71 (18.97 to 28.76) |
+| 75% screen percentage | 16.77 | 43.04 | 47.17 |
+| 50% screen percentage | 35.54 | 77.21 | 96.22 |
+| 2880 × 1620, lamps on before / after changes | 11.75 / 10.19 | 32.29 / 29.48 | 31.48 / 30.28 |
+| Same viewport, all 21 lamps off | 30.92 | 81.02 | 70.39 |
+| Default window, 3420 × 2146 | 5.05 to 6.48 | 19.99 to 20.45 | Untested |
+
+The main test had one launch with the mode on and three per build with it off. Across nine passes per build with the mode off, editor GPU means ranged from 35.2 to 41.0 ms and packaged means from 35.1 to 53.3 ms. Frame p95 ranged from 41.49 to 56.73 ms and 41.39 to 90.13 ms respectively. The largest pass-end process memory samples in the main test were 3658 MiB and 2332 MiB. The last packaged launch fell from 26.56 to 18.97 FPS as the sampled clock fell from 873 to 579 MHz.
+
+The single editor window retest had GPU means of 50.4, 50.7 and 49.6 ms. Other processes used a median 23%, 66% and 54% of GPU time in the three original window passes and 24%, 10% and 5% in the retest. This difference makes the window a weaker test of the power setting alone.
+
+### Screen percentage for 60 FPS
+
+At 2880 × 1864 output, **55%** was the highest tested packaged scale that averaged at least 60 FPS in both short sweeps. **50%** was the highest that also met the 16.67 ms p95 target in both. The separate 50% packaged pass above measured 12.73 ms p95. The editor at 50% measured 19.31 ms p95. These are offscreen camera passes, so sustained combat and presentation remain unverified.
+
+| Packaged scale | FPS, first / second | Frame p95 in ms, first / second |
+| --- | --- | --- |
+| 65% | 59.04 / 46.30 | 20.66 / 25.72 |
+| 60% | 68.07 / 51.75 | 18.26 / 28.45 |
+| 55% | 78.83 / 64.33 | 15.19 / 18.96 |
+| 50% | 89.57 / 83.03 | 14.57 / 14.49 |
+
+Two additional packaged sweeps from 65% toward 35% reset to 100% between steps. Both crashed in `FSceneCullingBuilder::ProcessPostSceneUpdate` before saving frames. The second log reported the `UploadDataProxy == nullptr` assertion. Their partial timings are excluded. Both shorter sweeps above stepped down directly. The trigger remains unknown.
+
+### Battery run conditions
+
+`pmset` reported battery power and `lowpowermode 0` for every retest. Charge and system thermal pressure are observed ranges. The clock and GPU time percentages are independent medians over the five one-second sample slots before each pass ended, pooled per launch. The shares come from process GPU counters and need not total 100%. The editor scale launch recorded swap-outs during the HUD test. The old sessions recorded the power source without charge percentages.
+
+| Launch | Charge (%) | Pressure level | GPU MHz | Game or editor (%) | Other (%) |
+| --- | --- | --- | --- | --- | --- |
+| Editor main 1 | 77 to 78 | 0 | 1338 | 63.0 | 36.7 |
+| Editor main 2 | 76 to 77 | 0 to 2 | 1337 | 51.8 | 48.5 |
+| Editor scale | 76 | 2 | 917 | 94.8 | 3.3 |
+| Editor lamps | 75 to 76 | 1 to 2 | 1282 | 92.6 | 7.4 |
+| Packaged main 1 | 74 to 75 | 2 | 1082 | 83.2 | 11.1 |
+| Packaged scale | 73 to 74 | 1 to 2 | 1110 | 93.7 | 6.8 |
+| Packaged lamps | 73 | 2 | 951 | 92.9 | 6.6 |
+| Packaged incomplete sweep 1 | 72 to 73 | 2 | 937 | 94.2 | 0.3 |
+| Packaged main 2 | 71 to 72 | 1 to 2 | 1316 | 93.4 | 7.6 |
+| Packaged incomplete sweep 2 | 71 | 2 | 919 | 94.1 | 5.6 |
+| Packaged short sweep 1 | 70 to 71 | 1 to 2 | 1109 | 91.3 | 8.6 |
+| Editor main 3 | 70 | 1 to 2 | 1338 | 93.9 | 6.3 |
+| Packaged main 3 | 69 to 70 | 2 | 630 | 98.5 | 0.0 |
+| Packaged short sweep 2 | 69 | 1 to 2 | 636 | 91.4 | 8.2 |
+| Editor window | 68 to 69 | 0 | 1338 | 92.7 | 9.2 |
+
+The provisional goal is p95 at or below 16.67 ms on every pass. Investigate game-thread work above 8 ms and GPU work above 15 ms separately. Full-siege acceptance still requires the [later waves and worst-case repeats](technical.md#performance-contract).

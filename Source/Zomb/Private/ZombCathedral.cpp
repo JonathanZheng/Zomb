@@ -16,6 +16,12 @@ const FColor PlankColor(237, 168, 78);
 const FColor SupplyColor(124, 220, 154);
 const FColor IronColor(54, 67, 75);
 
+void SetLanternRange(UPointLightComponent& Light, bool bLocal)
+{
+    Light.SetAttenuationRadius(bLocal ? 510.f : Zomb::Lamp::EmergencyRadius);
+    Light.SetLightFalloffExponent(bLocal ? 0.8f : 2.f);
+}
+
 FColor SurfaceTint(Zomb::Surface Kind)
 {
     using Zomb::Surface;
@@ -125,7 +131,7 @@ bool AZombCathedral::Build()
         Text->RegisterComponent();
     }
     for (const Lamp& Light : Layout.Lamps)
-        AddLamp(World(Light.Center), Light.Emergency);
+        AddLamp(Light);
 
     BuildDoor(World(Layout.WestDoor), true);
     BuildDoor(World(Layout.SideGate), false);
@@ -141,21 +147,36 @@ bool AZombCathedral::Build()
     return true;
 }
 
-void AZombCathedral::AddLamp(FVector Center, bool bEmergency)
+void AZombCathedral::AddLamp(const Zomb::Lamp& Lamp)
 {
+    const bool bEmergency = Lamp.IsEmergency();
     auto* Light = NewObject<UPointLightComponent>(this);
     Light->SetupAttachment(GetRootComponent());
-    Light->SetRelativeLocation(Center);
+    Light->SetRelativeLocation(Zomb::World(Lamp.Center));
     Light->SetMobility(EComponentMobility::Movable);
     Light->SetCastShadows(false);
     Light->SetLightColor(bEmergency ? FLinearColor(0.52f, 0.72f, 1.f) : FLinearColor(1.f, 0.83f, 0.65f));
-    Light->SetAttenuationRadius(bEmergency ? 760.f : 980.f);
+
     Light->SetUseInverseSquaredFalloff(false);
-    Light->SetLightFalloffExponent(2.f);
-    Light->SetIntensity(bEmergency ? 1.35f : 3.4f);
-    Light->RegisterComponent();
-    if (!bEmergency)
+    if (bEmergency)
+    {
+        const bool bFill = Lamp.Kind == Zomb::LampKind::EmergencyFill;
+        SetLanternRange(*Light, bFill);
+        Light->SetIntensity(1.35f);
+        if (bFill)
+            EmergencyFill.Add(Light);
+    }
+    else
+    {
+        // Longer throws preserve the ribs above the nave. Gentler falloff
+        // maintains the pools on the floor with less spill into adjacent bays.
+        const bool bPendant = Lamp.Kind == Zomb::LampKind::NavePendant;
+        Light->SetAttenuationRadius(bPendant ? 870.f : 760.f);
+        Light->SetLightFalloffExponent(bPendant ? 1.25f : 0.95f);
+        Light->SetIntensity(bPendant ? 3.6f : 3.8f);
         WorkLights.Add(Light);
+    }
+    Light->RegisterComponent();
 }
 
 void AZombCathedral::BuildDoor(FVector Base, bool bWest)
@@ -179,7 +200,7 @@ void AZombCathedral::BuildDoor(FVector Base, bool bWest)
     const double Outside = bWest ? -1.0 : 1.0;
     // Separate the approaching silhouettes from the back wall in both
     // lighting states, even with the unlit exterior of the empty map.
-    AddLamp(Base + FVector(Outside * 740, 0, 250), true);
+    AddLamp({Zomb::Position(Base + FVector(Outside * 740, 0, 250)), Zomb::LampKind::Emergency});
     for (int32 Y = -135; Y <= 135; Y += 30)
         Part(GetRootComponent(), Base + FVector(Outside * 16, Y, 247), {8, 6, 106}, IronColor, true);
     Part(GetRootComponent(), Base + FVector(Outside * 16, 0, 193), {9, 300, 10}, IronColor, true);
@@ -217,6 +238,11 @@ void AZombCathedral::SetWorkLights(bool bEnabled)
 {
     for (auto& Light : WorkLights)
         Light->SetVisibility(bEnabled);
+
+    // In an outage the interior lanterns cover the full route again.
+    // Stair landings and exterior silhouettes always keep their full light.
+    for (auto& Light : EmergencyFill)
+        SetLanternRange(*Light, bEnabled);
 }
 
 void AZombCathedral::Sync(const Zomb::EncounterState& State)

@@ -479,7 +479,8 @@ void CheckWayfinding(const Probes& P)
         Expect(std::any_of(L.Lamps.begin(), L.Lamps.end(), [&](const Lamp& Light)
         {
             const Point Body = Above(Feet, 100);
-            return Light.Emergency && Separation(Body, Light.Center) < 760 && P.Visible(Body, Light.Center);
+            return Light.IsEmergency() && Separation(Body, Light.Center) < Lamp::EmergencyRadius &&
+                   P.Visible(Body, Light.Center);
         }), "no unobstructed emergency lamp in range", Feet);
     }
     for (double X = 100; X < 2400; X += 100)

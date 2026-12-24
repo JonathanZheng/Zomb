@@ -18,7 +18,7 @@
 **Owner decisions**
 
 1. **Restricted files. Accepted.** Both Fab models are approved under the Fab Standard License: Zombie Male AAB for walkers and runners, and Flesh Mutant Monster for brutes. Their raw and derived files are never committed to public Git and will be kept in private storage and mounted at the ignored `Content/Restricted/` folder.
-2. **Agent handling. Partly decided.** Agents may place and adjust both models in the game. Whether agents may also import them and review renders of them is not yet decided, so agents do neither for now. Both are marked NoAI, so never put their meshes, textures, previews or renders in an image generator or a training set. See [NoAI limits](#noai-limits).
+2. **Agent handling.** Codex or Claude agents may import both models into Unreal, place and adjust them in the game, and review screenshots, renders and clips for quality. Both are marked NoAI, so never put their meshes, textures, previews or renders in an image generator or a training set. See [NoAI limits](#noai-limits).
 3. **Brute design. Accepted.** The brute is an eyeless creature with a giant maw.
 
 **Heads and variants.** [art.md](art.md#realism-at-arms-length) proposes eight walker, four runner and two brute variants. Each needs a different head and a different outfit or wound set, and a recolor does not count. That is 14 heads if none is shared.
@@ -84,7 +84,7 @@ Both Fab listings say "Allows usage with AI: No" and "Generated with AI: No". Th
 | Compare or review renders | Probably allowed, since nothing new is generated. Use only a service that does not train on its inputs. |
 | Generate new geometry or textures from the model | **Unresolved** |
 
-**Owner decision.** Agents may place and adjust both approved models in the game. The table covers the license only. The project rule in [art.md](art.md#golden-pass) still keeps them out of image generators, training sets, public Git and other external tools. Whether agents may also import them and review renders of them is not yet decided, so agents do neither for now. Ask the sellers or Epic before relying on a use the table marks unresolved.
+**Owner decision.** Codex or Claude agents may import both models into Unreal, place and adjust them in the game, and review screenshots, renders and clips for quality. The table covers the license only. The [project rule](art.md#golden-pass) bars image generators and training sets and keeps raw and derived files out of public Git and all other external tools. Ask the sellers or Epic before relying on a use the table marks unresolved.
 
 ### Rights status by asset
 
@@ -203,7 +203,7 @@ Keep CC BY files separate from restricted ones, so that rules against extraction
 ## Before the first import
 
 - [x] Owner: accept or reject private-only Fab models for the zombie roles. Accepted.
-- [ ] Owner: decide whether AI agents may handle the NoAI files or their renders. Agents may place and adjust both models in the game. Import and render review are not yet decided.
+- [x] Owner approved agent handling within the [NoAI limits](#noai-limits).
 - [x] Owner: decide whether an eyeless creature suits the brute. Accepted.
 - [ ] Set up the private storage, ignore rule and staging check before any Fab file is acquired.
 - [ ] Save each Fab listing's license, NoAI tag, price tier and date at acquisition. Section 16(l) applies the tag as it stood at the time of the transaction.

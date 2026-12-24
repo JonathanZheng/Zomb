@@ -2,7 +2,7 @@
 
 [Game design](game.md) · [Art direction](art.md)
 
-**Status.** Proposed architecture for the solo, two-floor siege. No engine version, hardware baseline or performance result has been validated. Preserve persistent breaches and readable combat across rendering tiers. Keep simulation independent of visual effects.
+**Status.** Proposed architecture for the solo, two-floor siege. UE 5.9 is the supported engine version. The [greybox](greybox-tests.md) compiles and runs its automated checks on it. No hardware baseline or performance result has been validated. Preserve persistent breaches and readable combat across rendering tiers. Keep simulation independent of visual effects.
 
 ## One authoritative run
 

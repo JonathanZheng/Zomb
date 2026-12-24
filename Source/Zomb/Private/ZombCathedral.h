@@ -1,0 +1,63 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "CathedralLayout.h"
+#include "Encounter.h"
+#include "GameFramework/Actor.h"
+#include "ZombCathedral.generated.h"
+
+class UBoxComponent;
+class UMaterialInstanceDynamic;
+class UMaterialInterface;
+class UPointLightComponent;
+class USceneComponent;
+class UStaticMesh;
+class UStaticMeshComponent;
+
+namespace Zomb
+{
+inline FVector World(Point P) { return {P.X, P.Y, P.Z}; }
+inline Point Position(FVector V) { return {V.X, V.Y, V.Z}; }
+}
+
+// One resident blockout, built before the game mode selects a player start.
+UCLASS()
+class AZombCathedral final : public AActor
+{
+    GENERATED_BODY()
+
+public:
+    AZombCathedral();
+    bool Build();
+    void SetWorkLights(bool bEnabled);
+    void Sync(const Zomb::EncounterState& State);
+    void ResetPlanks();
+    FVector PlankLocation(int32 Id) const;
+    void DropAt(int32 Id, FVector Feet);
+
+    UStaticMeshComponent* Part(USceneComponent* Parent, FVector Center, FVector Size,
+        FColor Color, bool bHitTest = false);
+    void Tint(UStaticMeshComponent* Mesh, FColor Color);
+
+private:
+    void BuildDoor(FVector Base, bool bWest);
+    void AddLamp(FVector Center, bool bEmergency);
+
+    UPROPERTY()
+    TObjectPtr<UStaticMesh> Cube;
+    UPROPERTY()
+    TObjectPtr<UMaterialInterface> BaseMaterial;
+    UPROPERTY()
+    TMap<FColor, TObjectPtr<UMaterialInstanceDynamic>> Materials;
+    UPROPERTY()
+    TArray<TObjectPtr<UPointLightComponent>> WorkLights;
+    UPROPERTY()
+    TArray<TObjectPtr<UStaticMeshComponent>> Planks;
+    UPROPERTY()
+    TArray<TObjectPtr<UStaticMeshComponent>> Boards;
+    UPROPERTY()
+    TArray<TObjectPtr<UStaticMeshComponent>> CacheLids;
+    UPROPERTY()
+    TObjectPtr<UBoxComponent> WestBlocker;
+    std::array<int, 2> LastBoards{-1, -1};
+};

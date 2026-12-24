@@ -1,0 +1,320 @@
+#include "Misc/AutomationTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+#include "CollisionQueryParams.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
+#include "InputKeyEventArgs.h"
+#include "Kismet/GameplayStatics.h"
+#include "Pursuit.h"
+#include "ZombCathedral.h"
+#include "ZombGameMode.h"
+#include "ZombPlayer.h"
+#include "ZombWalker.h"
+
+namespace
+{
+UWorld* GameWorld()
+{
+    for (const auto& Context : GEngine->GetWorldContexts())
+        if (Context.WorldType == EWorldType::Game && Context.World())
+            return Context.World();
+    return nullptr;
+}
+
+// Plays the opening breach with key events and real frames. Updates run between
+// frames and never advance the drill themselves. Every wait has one deadline.
+class FZombPlayDrill final : public IAutomationLatentCommand
+{
+public:
+    explicit FZombPlayDrill(FAutomationTestBase& InTest) : Test(InTest) {}
+
+    bool Update() override
+    {
+        auto* World = GameWorld();
+        auto* Mode = World ? World->GetAuthGameMode<AZombGameMode>() : nullptr;
+        auto* Player = World ? Cast<AZombPlayer>(UGameplayStatics::GetPlayerCharacter(World, 0)) : nullptr;
+        auto* Controller = Player ? Cast<APlayerController>(Player->GetController()) : nullptr;
+        if (!Test.TestNotNull(TEXT("Game mode"), Mode) || !Test.TestNotNull(TEXT("Player controller"), Controller))
+            return true;
+
+        const bool bLate = GetCurrentRunTime() > 90;
+        if (bLate)
+            Test.AddError(FString::Printf(TEXT("Timed out: %s"), Waiting));
+        else if (Mode->Drill().State().Result != Zomb::Outcome::Running)
+            Test.AddError(FString::Printf(TEXT("Drill ended early: %s"), Waiting));
+        else if (!Play(*World, *Mode, *Player, *Controller))
+            return false;
+
+        Controller->FlushPressedKeys();
+        Mode->RestartDrill();
+        return true;
+    }
+
+private:
+    enum class Step { Begin, Look, Pause, Frozen, Resume, Boards, Breach, Pursuit, Axe, Walk, Take, Repair };
+
+    static void Send(APlayerController& Controller, FKey Key, EInputEvent Event, float Amount = 1.f)
+    {
+        Controller.InputKey(FInputKeyEventArgs::CreateSimulated(Key, Event, Amount));
+    }
+
+    static void Tap(APlayerController& Controller, FKey Key)
+    {
+        Send(Controller, Key, IE_Pressed);
+        Send(Controller, Key, IE_Released, 0.f);
+    }
+
+    void Next(Step To, const TCHAR* Description)
+    {
+        Now = To;
+        Waiting = Description;
+        MarkFrame = GFrameCounter;
+    }
+
+    // True once the whole script has finished.
+    bool Play(UWorld& World, AZombGameMode& Mode, AZombPlayer& Player, APlayerController& Controller)
+    {
+        const auto& State = Mode.Drill().State();
+        const double Pitch = FRotator::NormalizeAxis(Controller.GetControlRotation().Pitch);
+        switch (Now)
+        {
+        case Step::Begin:
+            Tap(Controller, EKeys::Enter);
+            Next(Step::Look, TEXT("Enter starts the clock"));
+            break;
+
+        case Step::Look:
+            if (State.ElapsedUs == 0)
+                break;
+            Mark = Pitch;
+            Send(Controller, EKeys::MouseY, IE_Axis, 20.f);
+            Next(Step::Pause, TEXT("mouse movement changes the pitch"));
+            break;
+
+        case Step::Pause:
+            if (Pitch == Mark)
+                break;
+            Test.TestTrue(TEXT("Moving the mouse up raises the view"), Pitch > Mark);
+            Tap(Controller, EKeys::P);
+            Next(Step::Frozen, TEXT("P pauses"));
+            break;
+
+        case Step::Frozen:
+            if (!UGameplayStatics::IsGamePaused(&World))
+                break;
+            MarkUs = State.ElapsedUs;
+            Next(Step::Resume, TEXT("frames pass while paused"));
+            break;
+
+        case Step::Resume:
+            if (GFrameCounter < MarkFrame + 10)
+                break;
+            Test.TestTrue(TEXT("Pause freezes the clock"), State.ElapsedUs == MarkUs);
+            Tap(Controller, EKeys::P);
+            Next(Step::Boards, TEXT("a walker reaches its slot and damages the outer board"));
+            break;
+
+        case Step::Boards:
+            if (State.Boards[0] == 60)
+                break;
+            for (TActorIterator<AZombWalker> It(&World); It; ++It)
+            {
+                if (State.Walkers[It->Id()].LastAttackUs < 0)
+                    continue;
+                const FVector Slot = Zomb::World(Zomb::QueueSlot(It->Id(), 0));
+                Test.TestTrue(TEXT("Attacker stands at its door slot"), FVector::Dist2D(It->Feet(), Slot) <= 15);
+            }
+            Test.TestTrue(TEXT("Contact follows a full tell"), State.ElapsedUs > MarkUs + Zomb::Encounter::WindupUs);
+            Test.TestEqual(TEXT("Boards protect the defender"), State.Health, 100);
+            Next(Step::Breach, TEXT("the pair breaks both boards"));
+            break;
+
+        case Step::Breach:
+            if (Mode.Drill().Breached())
+                Next(Step::Pursuit, TEXT("a walker enters and hits the defender"));
+            break;
+
+        case Step::Pursuit:
+            if (State.Health == 100)
+                break;
+            Test.TestTrue(TEXT("The attacker came through the opening"), Nearest(World, Player)->Feet().X >= 45);
+            Tap(Controller, EKeys::Two);
+            Next(Step::Axe, TEXT("the axe kills both walkers"));
+            break;
+
+        case Step::Axe:
+            if (const auto* Enemy = Nearest(World, Player))
+            {
+                Controller.SetControlRotation((Enemy->GetActorLocation() + FVector(0, 0, 14) - Player.AimOrigin()).Rotation());
+                CheckSwing(State);
+                if (State.Equipped == Zomb::Weapon::Axe && !SwingUs && State.ElapsedUs >= State.NextAttackUs
+                    && Mode.Drill().Stamina() >= 25)
+                {
+                    SwingUs = State.ElapsedUs;
+                    Tap(Controller, EKeys::LeftMouseButton);
+                }
+                break;
+            }
+            CheckSwing(State);
+            Test.TestTrue(TEXT("Both walkers fell to timed swings"), Hits == 2);
+            Send(Controller, EKeys::W, IE_Pressed);
+            Next(Step::Walk, TEXT("the defender walks to the staged planks"));
+            break;
+
+        case Step::Walk:
+        {
+            const FVector ToPlank = FVector(130, -130, 0) - Player.Feet();
+            Controller.SetControlRotation(FRotator(0, ToPlank.Rotation().Yaw, 0));
+            if (ToPlank.Size2D() > 20)
+                break;
+            Send(Controller, EKeys::W, IE_Released, 0.f);
+            Tap(Controller, EKeys::E);
+            Next(Step::Take, TEXT("E takes a plank"));
+            break;
+        }
+
+        case Step::Take:
+            if (State.CarriedPlank < 0)
+                break;
+            MarkUs = State.ElapsedUs;
+            Send(Controller, EKeys::E, IE_Pressed);
+            Next(Step::Repair, TEXT("holding E at the clear door fits the board"));
+            break;
+
+        case Step::Repair:
+            if (State.FirstRepairUs < 0)
+                break;
+            Test.TestTrue(TEXT("Repair takes three seconds"),
+                State.FirstRepairUs - MarkUs >= Zomb::Encounter::RepairDurationUs);
+            Test.TestTrue(TEXT("Inner board stands and the plank is spent"),
+                State.Boards[1] == 60 && State.CarriedPlank < 0);
+            Test.TestTrue(TEXT("The new board stops infected"), World.LineTraceTestByChannel(
+                FVector(-100, 0, 132), FVector(100, 0, 132), ECC_GameTraceChannel1));
+            return true;
+        }
+        return false;
+    }
+
+    static const AZombWalker* Nearest(UWorld& World, const AZombPlayer& Player)
+    {
+        const AZombWalker* Best = nullptr;
+        for (TActorIterator<AZombWalker> It(&World); It; ++It)
+            if (!Best || FVector::Dist(It->Feet(), Player.Feet()) < FVector::Dist(Best->Feet(), Player.Feet()))
+                Best = *It;
+        return Best;
+    }
+
+    // SwingUs is read before the click is processed, so contact can only be later.
+    void CheckSwing(const Zomb::EncounterState& State)
+    {
+        if (!SwingUs)
+            return;
+        for (const auto& Enemy : State.Walkers)
+        {
+            if (Enemy.LastHitUs < SwingUs)
+                continue;
+            const auto Delay = Enemy.LastHitUs - SwingUs;
+            Test.TestTrue(FString::Printf(TEXT("Axe lands after 175 ms (%lld us)"), static_cast<long long>(Delay)),
+                Delay >= 175'000 && Delay < 350'000);
+            ++Hits;
+            SwingUs = 0;
+            return;
+        }
+        if (State.ElapsedUs > SwingUs + 1'000'000)
+            SwingUs = 0; // A miss. Swing again.
+    }
+
+    FAutomationTestBase& Test;
+    Step Now = Step::Begin;
+    const TCHAR* Waiting = TEXT("the game starts");
+    uint64 MarkFrame = 0;
+    int64 MarkUs = 0;
+    int64 SwingUs = 0;
+    double Mark = 0;
+    int32 Hits = 0;
+};
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZombWorldSmoke, "Zomb.Greybox.World",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FZombWorldSmoke::RunTest(const FString& Parameters)
+{
+    UWorld* World = GameWorld();
+    if (!TestNotNull(TEXT("Start the game with -game"), World))
+        return false;
+
+    auto* Mode = World->GetAuthGameMode<AZombGameMode>();
+    auto* Player = Cast<AZombPlayer>(UGameplayStatics::GetPlayerCharacter(World, 0));
+    if (!TestNotNull(TEXT("Game mode"), Mode) || !TestNotNull(TEXT("Defender"), Player) ||
+        !TestNotNull(TEXT("Cathedral"), Mode->Scene()) || !TestTrue(TEXT("Fresh drill"), Mode->Preparing()))
+        return false;
+
+    const auto& Plan = Zomb::Cathedral();
+    TestTrue(TEXT("Spawn feet at west"), Player->Feet().Equals(Zomb::World(Plan.PlayerStart), 5.f));
+    TestTrue(TEXT("Facing the doors"), Player->GetControlRotation().Vector().X < -0.99);
+    TestTrue(TEXT("Floor blocks movement"), World->LineTraceTestByObjectType(Player->AimOrigin(),
+        Player->Feet() - FVector(0, 0, 15), FCollisionObjectQueryParams(ECC_WorldStatic)));
+    for (const auto& Link : Plan.Edges)
+    {
+        const auto A = Plan.Nodes[static_cast<std::size_t>(Link.From)];
+        const auto B = Plan.Nodes[static_cast<std::size_t>(Link.To)];
+        TestTrue(FString::Printf(TEXT("Clear static edge %d - %d"), Link.From, Link.To),
+            AZombWalker::ClearPath(*World, A, B) && AZombWalker::ClearPath(*World, B, A));
+    }
+
+    // Exercise the actual collision components, including visibility at
+    // board height. The grille must never admit the player.
+    const FVector Outside(-100, 0, 132), Inside(100, 0, 132);
+    auto Blocked = [&](ECollisionChannel Channel)
+    {
+        return World->LineTraceTestByChannel(Outside, Inside, Channel);
+    };
+    auto Open = Mode->Drill().State();
+    Open.Boards = {0, 0};
+    for (int32 Pass = 0; Pass < 10; ++Pass)
+    {
+        Mode->Scene()->Sync(Open);
+        TestFalse(TEXT("Infected can enter"), Blocked(ECC_GameTraceChannel1));
+        TestFalse(TEXT("No invisible board"), Blocked(ECC_Visibility));
+        TestTrue(TEXT("Player stays inside"), Blocked(ECC_Pawn));
+        Mode->Scene()->Sync(Mode->Drill().State());
+        TestTrue(TEXT("Restored collision"), Blocked(ECC_GameTraceChannel1));
+        TestTrue(TEXT("Restored board intercepts shots"), Blocked(ECC_Visibility));
+    }
+
+    Mode->StartDrill();
+    int32 Living = 0;
+    for (TActorIterator<AZombWalker> It(World); It; ++It)
+    {
+        ++Living;
+        TestTrue(TEXT("Spawn outside"), It->Feet().X < 0);
+    }
+    TestEqual(TEXT("Opening pair"), Living, 2);
+    Mode->Attack();
+    TestEqual(TEXT("Pistol spent one round"), Mode->Drill().State().Loaded, 11);
+    Mode->RestartDrill();
+    TestTrue(TEXT("Ready after restart"), Mode->Preparing());
+    TestEqual(TEXT("Reset ammunition"), Mode->Drill().State().Loaded, 12);
+    TestTrue(TEXT("Reset time"), Mode->Drill().State().ElapsedUs == 0);
+    return !HasAnyErrors();
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZombPlaySmoke, "Zomb.Greybox.Play",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FZombPlaySmoke::RunTest(const FString& Parameters)
+{
+    const UWorld* World = GameWorld();
+    const auto* Mode = World ? World->GetAuthGameMode<AZombGameMode>() : nullptr;
+    if (!TestNotNull(TEXT("Start the game with -game"), Mode) || !TestTrue(TEXT("Fresh drill"), Mode->Preparing()))
+        return false;
+    AddCommand(new FZombPlayDrill(*this));
+    return true;
+}
+
+#endif

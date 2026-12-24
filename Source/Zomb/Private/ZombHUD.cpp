@@ -72,16 +72,19 @@ void AZombHUD::DrawHUD()
 
     if (Mode->Preparing() || bPaused || bEnded)
     {
-        const bool bSuccess = State.Result == Zomb::Outcome::Passed;
+        const bool bHeld = State.Result == Zomb::Outcome::Held;
+        const bool bSuccess = bHeld || State.Result == Zomb::Outcome::Passed;
         const float Top = bEnded ? CY - 90 : Height - 264;
         Box(CX - 356, Top, 712, bEnded ? 180 : 234, Dark);
         Box(CX - 356, Top, 5, bEnded ? 180 : 234, bEnded ? (bSuccess ? Green : Red) : Amber);
         if (bEnded)
         {
-            const FString Title = bSuccess ? TEXT("West doors reclaimed") :
+            const FString Title = bHeld ? TEXT("West doors held") :
+                bSuccess ? TEXT("West doors reclaimed") :
                 State.Result == Zomb::Outcome::Dead ? TEXT("Overrun") : TEXT("Repair window closed");
             Label(Title, CX - 310, Top + 24, 620, 35, Chalk);
-            Label(State.FirstRepairUs >= 0 ? FString::Printf(TEXT("First repair at %.3f s"), State.FirstRepairUs / 1e6) :
+            Label(bHeld ? FString(TEXT("No repair needed")) :
+                State.FirstRepairUs >= 0 ? FString::Printf(TEXT("First repair at %.3f s"), State.FirstRepairUs / 1e6) :
                 FString(TEXT("No board fitted")), CX - 310, Top + 74, 620, 23, Muted);
             Label(TEXT("T    /    Reset drill"), CX - 300, Top + 124, 600, 24, Amber);
         }
@@ -89,7 +92,7 @@ void AZombHUD::DrawHUD()
         {
             Label(bPaused ? TEXT("Drill paused") : TEXT("Defend the west doors"),
                 CX - 320, Top + 17, 640, 34, Chalk);
-            Label(TEXT("Replace a broken board. Survive until 115 s."),
+            Label(TEXT("Hold the west doors. Refit a board if they break. Survive until 115 s."),
                 CX - 332, Top + 62, 664, 23, Chalk);
             Label(TEXT("WASD  Move      Shift  Sprint      Mouse  Aim      Left click  Attack"),
                 CX - 330, Top + 100, 660, 20, Muted);

@@ -6,7 +6,9 @@
 
 namespace Zomb
 {
-enum class Outcome { Running, Passed, Failed, Dead };
+// Passed needs a completed repair. Held survives the cutoff without one, behind at
+// least one standing board.
+enum class Outcome { Running, Passed, Held, Failed, Dead };
 enum class Weapon { Pistol, Axe };
 enum class Cache { Breaker, Vestry };
 enum class Hit { Miss, Body, Head };
@@ -57,7 +59,7 @@ struct EncounterState
     std::int64_t NextAttackUs = 0;
     std::int64_t ReloadUntilUs = 0; // Zero outside a reload.
 
-    // IDs 0–1 west, 2–3 breaker, 4–5 vestry. The caller tracks world positions.
+    // IDs 0 to 1 west, 2 to 3 breaker, 4 to 5 vestry. The caller tracks world positions.
     std::array<PlankState, 6> Planks{PlankState::Staged, PlankState::Staged};
     int CarriedPlank = -1; // Still carried while reserved. -1 means empty hands.
     std::int64_t RepairUs = 0; // Elapsed uninterrupted work on the current board.
@@ -86,7 +88,7 @@ public:
     // Zero time only changes the repair reservation. Terminal states freeze.
     void Advance(std::int64_t DeltaUs, Conditions Input = {}, const Targets& InReach = {});
     bool Breached() const;
-    double Stamina() const; // 0–100, tracked internally as integer sprint time.
+    double Stamina() const; // 0 to 100, tracked internally as integer sprint time.
     bool CanSprint() const;
 
     // The caller resolves reach, occlusion and a single target at impact.

@@ -155,7 +155,7 @@ void Encounter::Advance(std::int64_t DeltaUs, Conditions Input, const Targets& I
     if (Run.Result == Outcome::Running && Run.ElapsedUs == CutoffUs)
     {
         CancelRepair();
-        Run.Result = Run.FirstRepairUs >= 0 ? Outcome::Passed : Outcome::Failed;
+        Run.Result = Run.FirstRepairUs >= 0 ? Outcome::Passed : Breached() ? Outcome::Failed : Outcome::Held;
     }
 }
 

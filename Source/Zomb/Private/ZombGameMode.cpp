@@ -222,7 +222,8 @@ void AZombGameMode::Tick(float DeltaSeconds)
             if (Enemy)
                 Enemy->GetMovementComponent()->StopMovementImmediately();
         RecordPose(State.Result == Zomb::Outcome::Dead ? TEXT("dead") :
-            State.Result == Zomb::Outcome::Passed ? TEXT("passed") : TEXT("missed deadline"));
+            State.Result == Zomb::Outcome::Passed ? TEXT("passed") :
+            State.Result == Zomb::Outcome::Held ? TEXT("held") : TEXT("missed deadline"));
     }
 }
 

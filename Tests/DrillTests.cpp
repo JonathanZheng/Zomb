@@ -188,11 +188,11 @@ void CheckFrameBoundaries()
             DrillClock Clock;
             for (int I = 0; I < Fps * 112; ++I)
             {
-                if (I < Fps * 6 && I % Fps == 0)
+                if (I < Fps * 12 && I % Fps == 0)
                     REQUIRE(Run.AttackBoard(0));
                 Run.Advance(Clock.Tick(Step, Seconds));
             }
-            REQUIRE(Run.State().ElapsedUs == 112'000'000 && Run.PickUp(0));
+            REQUIRE(Run.State().ElapsedUs == 112'000'000 && Run.Breached() && Run.PickUp(0));
             if (LateUs)
                 Run.Advance(Clock.Tick(1e-6f, 1e-6));
             for (int I = 0; I < Fps * 3; ++I)
@@ -325,6 +325,32 @@ void CheckCutoffContacts()
         }
     }
 
+    // The last board or the last health can also fall on the cutoff. Damage
+    // resolves first, so neither run counts as a held entrance.
+    for (int FrameUs : {10'000, 16'667})
+    {
+        for (int OffsetUs : {-1, 0, 1})
+        {
+            for (Target Aim : {Target::Board, Target::Player})
+            {
+                Encounter Run;
+                const auto& State = Run.State();
+                Run.Advance(6'500'000, {}, {Target::Board, Target::Board});
+                Run.Advance(1'000'000);
+                REQUIRE(Run.AttackBoard(0) && State.Boards[0] == 0 && State.Boards[1] == 10);
+                REQUIRE(Run.DamagePlayer(90));
+                Run.Advance(114'500'000 + OffsetUs - State.ElapsedUs);
+                while (State.Result == Outcome::Running)
+                    Run.Advance(FrameUs, {}, {Aim});
+                REQUIRE(State.Result == (OffsetUs > 0 ? Outcome::Held :
+                    Aim == Target::Board ? Outcome::Failed : Outcome::Dead));
+                REQUIRE(Run.Breached() == (OffsetUs <= 0 && Aim == Target::Board));
+                REQUIRE(State.Health == (OffsetUs <= 0 && Aim == Target::Player ? 0 : 10));
+                REQUIRE(State.FirstRepairUs == -1);
+            }
+        }
+    }
+
     // A nonlethal hit tied with work cancels it. A board completed even one
     // microsecond earlier in the same frame must remain fitted.
     for (int LeadUs : {0, 1})
@@ -341,7 +367,34 @@ void CheckCutoffContacts()
         REQUIRE(State.FirstRepairUs == (LeadUs ? Cutoff - 1 : -1));
         REQUIRE(State.Planks[0] == (LeadUs ? PlankState::Used : PlankState::Carried));
     }
-    std::puts("Contacts: impacts at 115 s +/- 1 us, exact and straddling frames, damage before tied repair passed");
+    std::puts("Contacts: impacts at 115 s +/- 1 us, exact and straddling frames, damage before tied repair and scoring passed");
+}
+
+// The two cases from play. A good shot stops the wave on arrival, or a late
+// one leaves the outer board damaged. E is held at a clear door in both.
+void CheckHeldDrill(int DamageHits)
+{
+    Encounter Run;
+    const auto& State = Run.State();
+    const Conditions Use{true, InRepairRange({130, 0, 0}), !OccupiesDoor({420, 0, 0}), false};
+    REQUIRE(Run.PickUp(0));
+    for (int Hit = 0; Hit < DamageHits; ++Hit)
+    {
+        REQUIRE(Run.AttackBoard(0));
+        Run.Advance(1'000'000, Use);
+    }
+    for (int Id = 0; Id < 6; ++Id)
+    {
+        const auto ArrivalUs = static_cast<std::int64_t>(Id / 2) * 30'000'000 + 6'000'000 + (Id % 2) * 1'000'000;
+        Run.Advance(ArrivalUs - State.ElapsedUs, Use);
+        Run.Advance(0); // Release E to fire.
+        REQUIRE(Run.FirePistol(Id, Hit::Head));
+    }
+    while (State.Result == Outcome::Running)
+        Run.Advance(16'667, Use);
+    REQUIRE(State.Result == Outcome::Held && State.ElapsedUs == Encounter::CutoffUs);
+    REQUIRE(State.Boards[0] == 60 - 10 * DamageHits && State.Boards[1] == 60 && State.Health == 100);
+    REQUIRE(State.FirstRepairUs == -1 && State.Planks[0] == PlankState::Carried);
 }
 
 void CheckDrill(std::int64_t StartUs, bool ShouldPass)
@@ -385,8 +438,10 @@ int main()
     CheckDoor();
     CheckCutoffContacts();
     CheckRoutes();
+    CheckHeldDrill(0);
+    CheckHeldDrill(5);
     CheckDrill(97'000'000, true);
     CheckDrill(112'000'000, true);
     CheckDrill(112'000'001, false);
-    std::puts("Drill: contact, breach, supplies, repair at 100 s / 115 s / late, reset passed");
+    std::puts("Drill: contact, breach, supplies, repair at 100 s / 115 s / late, held entrance, reset passed");
 }

@@ -67,7 +67,7 @@ bool WaveAndLull()
     Game.Advance(25 * Second - 1);
     VERIFY_DRILL(S.Result == Outcome::Running && Game.AttackBoard(5));
     Game.Advance(1, Working); // No plank, no missing board.
-    VERIFY_DRILL(S.Result == Outcome::Failed && S.ElapsedUs == 115 * Second);
+    VERIFY_DRILL(S.Result == Outcome::Held && S.ElapsedUs == 115 * Second);
     VERIFY_DRILL(S.Health == 90 && S.Loaded == 11 && S.Boards[0] == 50);
     return true;
 }
@@ -161,6 +161,35 @@ bool RepairDeadline()
         VERIFY_DRILL(Big.Planks == S.Planks && Big.CarriedPlank == S.CarriedPlank);
         Game.Advance(Second, Working);
         VERIFY_DRILL(S.ElapsedUs == 115 * Second && S.Result == Big.Result && S.Planks == Big.Planks);
+    }
+    return true;
+}
+
+// Surviving behind any remaining board wins without claiming a repair.
+bool HeldEntrance()
+{
+    for (int Hits : {0, 5, 6, 11, 12})
+    {
+        Encounter Game;
+        const auto& S = Game.State();
+        VERIFY_DRILL(BreakBoards(Game, Hits) && Game.FirePistol(0, Hit::Head));
+        Game.Advance(Second);
+        VERIFY_DRILL(Game.FirePistol(1, Hit::Head) && Game.PickUp(0));
+        const auto Boards = S.Boards;
+        // Work on a standing outer board does nothing. Never finish a missing one.
+        const Conditions Input = Hits < 6 ? Working : Conditions{};
+        Encounter Oversized = Game;
+        Oversized.Advance(LongFrame, Input);
+        Game.Advance(115 * Second - 1 - S.ElapsedUs, Input);
+        VERIFY_DRILL(S.Result == Outcome::Running);
+        Game.Advance(1, Input);
+        VERIFY_DRILL(S.Result == (Hits < 12 ? Outcome::Held : Outcome::Failed));
+        VERIFY_DRILL(S.ElapsedUs == 115 * Second && S.Boards == Boards && S.FirstRepairUs == -1);
+        VERIFY_DRILL(S.Planks[0] == PlankState::Carried && S.CarriedPlank == 0);
+        VERIFY_DRILL(Oversized.State().Result == S.Result && Oversized.State().Boards == Boards);
+        VERIFY_DRILL(!Game.DamagePlayer(100) && !Game.Drop() && !Game.CanSprint());
+        Game.Restart();
+        VERIFY_DRILL(FreshRun(Game));
     }
     return true;
 }
@@ -351,9 +380,9 @@ bool AxeAndStamina()
 
 int main()
 {
-    if (!WaveAndLull() || !ScriptedDrill() || !RepairDeadline() || !Interruptions()
+    if (!WaveAndLull() || !ScriptedDrill() || !RepairDeadline() || !HeldEntrance() || !Interruptions()
         || !DamagePriorityAndRestart() || !StagedStock() || !PistolAndReload() || !AxeAndStamina())
         return 1;
-    std::puts("Encounter passed: wave, combat, stamina, stock, repair at 100 s and 115 s, late failure, death and restart.");
+    std::puts("Encounter passed: wave, combat, stamina, stock, repair at 100 s and 115 s, held entrance, late failure, death and restart.");
     return 0;
 }

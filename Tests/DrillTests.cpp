@@ -246,6 +246,18 @@ void CheckDoor()
     REQUIRE(Distance(QueueSlot(0, 0), QueueSlot(1, 0)) > 68);
     REQUIRE(Distance(QueueSlot(0, 0), QueueSlot(2, 1)) > 68);
 
+    // One centimetre either side of every limit. Heights exclude the limit itself.
+    for (double Side : {-1.0, 1.0})
+    {
+        REQUIRE(OccupiesDoor({Side * 115, 0, 0}) && !OccupiesDoor({Side * 116, 0, 0}));
+        REQUIRE(OccupiesDoor({0, Side * 184, 0}) && !OccupiesDoor({0, Side * 185, 0}));
+        REQUIRE(OccupiesDoor({0, 0, Side * 299}) && !OccupiesDoor({0, 0, Side * 300}));
+        REQUIRE(InRepairRange({100, Side * 155, 0}) && !InRepairRange({100, Side * 156, 0}));
+        REQUIRE(InRepairRange({100, 0, Side * 44}) && !InRepairRange({100, 0, Side * 45}));
+    }
+    REQUIRE(InRepairRange({0, 0, 0}) && !InRepairRange({-1, 0, 0}));
+    REQUIRE(InRepairRange({200, 0, 0}) && !InRepairRange({201, 0, 0}));
+
     Encounter Run;
     const auto& State = Run.State();
     const auto& Enemy = State.Walkers[0];

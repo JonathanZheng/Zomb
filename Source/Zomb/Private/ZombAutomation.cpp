@@ -115,28 +115,37 @@ private:
                 break;
             Test.TestTrue(TEXT("Pause freezes the clock"), State.ElapsedUs == MarkUs);
             Tap(Controller, EKeys::P);
-            Next(Step::Boards, TEXT("a walker reaches its slot and damages the outer board"));
+            Next(Step::Boards, TEXT("both walkers attack the outer board from their slots"));
             break;
 
         case Step::Boards:
-            // Contact starts at the beginning of the tick that exposes the tell.
-            for (std::size_t Id = 0; Id < State.Walkers.size(); ++Id)
-                if (State.Walkers[Id].Tell.Aim == Zomb::Target::Board && !TellStartUs[Id])
-                    TellStartUs[Id] = MarkUs;
-            MarkUs = State.ElapsedUs;
-            if (State.Boards[0] == 60)
-                break;
             for (TActorIterator<AZombWalker> It(&World); It; ++It)
             {
-                const auto AttackUs = State.Walkers[It->Id()].LastAttackUs;
-                if (AttackUs < 0)
+                const auto Id = static_cast<std::size_t>(It->Id());
+                if (Id >= Opening.size() || Opening[Id].bChecked)
                     continue;
-                const auto StartUs = TellStartUs[It->Id()];
-                Test.TestTrue(TEXT("Contact follows a full board tell"),
-                    StartUs && AttackUs - StartUs >= Zomb::Encounter::WindupUs);
-                const FVector Slot = Zomb::World(Zomb::QueueSlot(It->Id(), 0));
-                Test.TestTrue(TEXT("Attacker stands at its door slot"), FVector::Dist2D(It->Feet(), Slot) <= 15);
+
+                auto& Observed = Opening[Id];
+                const auto& Enemy = State.Walkers[Id];
+                if (Enemy.LastAttackUs >= 0)
+                {
+                    // Only a tell seen before this frame can explain this hit.
+                    Test.TestTrue(FString::Printf(TEXT("Walker %d completes its board tell"), It->Id()),
+                        Observed.DueUs == Enemy.LastAttackUs &&
+                        Enemy.LastAttackUs - Observed.StartUs >= Zomb::Encounter::WindupUs);
+                    const FVector Slot = Zomb::World(Zomb::QueueSlot(It->Id(), 0));
+                    Test.TestTrue(TEXT("Attacker stands at its door slot"), FVector::Dist2D(It->Feet(), Slot) <= 15);
+                    Observed.bChecked = true;
+                }
+                else if (Enemy.Tell.Aim != Zomb::Target::Board)
+                    Observed = {};
+                else if (Observed.DueUs != Enemy.Tell.DueUs)
+                    Observed = {MarkUs, Enemy.Tell.DueUs, false};
             }
+            MarkUs = State.ElapsedUs;
+            if (!Opening[0].bChecked || !Opening[1].bChecked)
+                break;
+            Test.TestTrue(TEXT("Opening attacks damage the outer board"), State.Boards[0] < 60);
             Test.TestEqual(TEXT("Boards protect the defender"), State.Health, 100);
             Next(Step::Breach, TEXT("the pair breaks both boards"));
             break;
@@ -155,10 +164,13 @@ private:
             break;
 
         case Step::Axe:
+            // Tick stamps hits before advancing the clock, at the previous frame end.
+            CheckSwing(State);
+            AxeFrameStartUs = AxeFrameEndUs;
+            AxeFrameEndUs = State.ElapsedUs;
             if (const auto* Enemy = Nearest(World, Player))
             {
                 Controller.SetControlRotation((Enemy->GetActorLocation() + FVector(0, 0, 14) - Player.AimOrigin()).Rotation());
-                CheckSwing(State, World.GetDeltaSeconds());
                 if (State.Equipped == Zomb::Weapon::Axe && !SwingUs && State.ElapsedUs >= State.NextAttackUs
                     && Mode.Drill().Stamina() >= 25)
                 {
@@ -167,7 +179,6 @@ private:
                 }
                 break;
             }
-            CheckSwing(State, World.GetDeltaSeconds());
             Test.TestTrue(TEXT("Both walkers fell to timed swings"), Hits == 2);
             Send(Controller, EKeys::W, IE_Pressed);
             Next(Step::Walk, TEXT("the defender walks to the staged planks"));
@@ -217,7 +228,7 @@ private:
     }
 
     // SwingUs is read before the click is processed, so contact can only be later.
-    void CheckSwing(const Zomb::EncounterState& State, float DeltaSeconds)
+    void CheckSwing(const Zomb::EncounterState& State)
     {
         if (!SwingUs)
             return;
@@ -226,8 +237,9 @@ private:
             if (Enemy.LastHitUs < SwingUs)
                 continue;
             const auto Delay = Enemy.LastHitUs - SwingUs;
+            const auto FrameUs = AxeFrameEndUs - AxeFrameStartUs;
             Test.TestTrue(FString::Printf(TEXT("Axe lands after 175 ms (%lld us)"), static_cast<long long>(Delay)),
-                Delay >= 175'000 && Delay < 350'000 + FMath::CeilToInt64(DeltaSeconds * 1e6));
+                Enemy.LastHitUs == AxeFrameEndUs && Delay >= 175'000 && Delay < 350'000 + FrameUs);
             ++Hits;
             SwingUs = 0;
             return;
@@ -241,7 +253,15 @@ private:
     const TCHAR* Waiting = TEXT("the game starts");
     uint64 MarkFrame = 0;
     int64 MarkUs = 0;
-    std::array<int64, Zomb::WalkerCount> TellStartUs{};
+    struct FOpeningAttack
+    {
+        int64 StartUs = 0;
+        int64 DueUs = -1;
+        bool bChecked = false;
+    };
+    std::array<FOpeningAttack, 2> Opening{};
+    int64 AxeFrameStartUs = 0;
+    int64 AxeFrameEndUs = 0;
     int64 SwingUs = 0;
     double Mark = 0;
     int32 Hits = 0;

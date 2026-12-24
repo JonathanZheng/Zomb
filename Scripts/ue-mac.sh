@@ -44,7 +44,13 @@ case "${1:-check}" in
         fi
         ;;
     play) "$editor" "$project" -game -nosound -log ;;
-    profile) "$editor" "$project" -game -nosound -log -ZombProfile ;;
+    profile)
+        # Low Power Mode holds the GPU near a quarter of its top clock.
+        if pmset -g | grep -q 'lowpowermode *1'; then
+            echo "Low Power Mode is on. Frame times will not show what this Mac can do." >&2
+        fi
+        "$editor" "$project" -game -nosound -log -ZombProfile
+        ;;
     editor) "$editor" "$project" -nosound ;;
     *) echo "Usage: $0 check|build|test|play|profile|editor" >&2; exit 2 ;;
 esac

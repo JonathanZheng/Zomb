@@ -38,7 +38,7 @@ Use a packaged Development build on the display's highest supported native mode.
 | Measurement | Current status |
 | --- | --- |
 | Panel and game output | 2880 × 1864 panel reported. The game viewport matched it offscreen. In the default borderless window, with the desktop scaled to 1710 × 1107 points, it was 3420 × 2146. That is 37% more pixels than the panel has, and macOS then shrinks the picture. Unreal ignored a 2880 × 1864 request in that window and chose 1920 × 1200 in exclusive fullscreen. Set the macOS display scaling to its default before a native test and check the logged HUD canvas. |
-| Scene render pixels | 2880 × 1864 before post processing in the editor-hosted game. The packaged build reported the same viewport. Its scene rectangle still needs a frame capture. |
+| Scene render pixels | 2880 × 1864 before post processing in the editor-hosted game. The packaged scene rectangle still needs a frame capture. |
 | Scaling | Primary 100%, secondary 1.0, dynamic resolution and temporal upsampling off in the same session. |
 | Saved image pixels | 2880 × 1864 in the inspected game captures. |
 | Other modes | 4K, 5K, 6K, 8K and higher modes untested. Include the exact panel mode where different. |
@@ -64,16 +64,16 @@ Use separate runs without screenshot capture. Select and record CPU, GPU, memory
 
 `Scripts/ue-mac.sh profile` warns when macOS Low Power Mode is on. Every timing below was taken in that mode, so none of them shows what the Mac can do on mains power.
 
-### Why the first sample ran at 6.5 FPS
+### The first 6.5 FPS sample
 
-The game is limited by the GPU, and Low Power Mode held the GPU at a median of 351 MHz over 622 busy seconds. Its top state is 1338 MHz. This Mac turns the mode on for battery power only. A comparison on mains power is still needed to confirm the size of the effect. Other apps drawing at the same time took the rate from about 10 FPS down to between 5 and 7. There was no swapping or thermal warning. An Insights trace showed the render thread waiting a median of 97 ms per frame for the GPU, against about 4 ms of game thread work.
+The first sessions were GPU limited. An Insights trace showed a median render thread wait of 97 ms per frame for the GPU against about 4 ms of game thread work. On battery with Low Power Mode enabled the median clock was 351 MHz across 622 samples above 55% GPU activity. The top state is 1338 MHz. No swap-outs or thermal warnings were recorded. Low Power Mode and competing GPU work are likely contributors. These sessions alone cannot separate their effects.
 
 Each row is a mean over the same camera path through the nave, aisle and gallery at 100% screen percentage unless noted. Repeated baselines in one session differed by about 8% either way, so smaller differences are not evidence.
 
 | Case, in Low Power Mode | GPU time |
 | --- | --- |
 | Editor-hosted, 2880 × 1864, three runs | 99, 98 and 99 ms, about 10 FPS |
-| Packaged Development, 2880 × 1864, quietest of three runs | 94 ms |
+| Editor-hosted (`-game`), 2880 × 1864, additional passes with competing GPU work | 179, 132 and 94 ms |
 | Default window, 3420 × 2146, three runs | 156, 191 and 170 ms, 5 to 6.5 FPS |
 | 75% screen percentage | 57 ms |
 | 50% screen percentage | 27 ms |
@@ -83,6 +83,6 @@ Each row is a mean over the same camera path through the nave, aisle and gallery
 
 The lamps are the largest cost in the scene. Each one redraws most of the screen. Turning them down changes the look, so they are unchanged. Ambient occlusion supplies the contact shading that unshadowed lamps lack. Turning it off changed 62% to 73% of the pixels in four matched views, so it also stays.
 
-**Estimates, not measurements.** Scaling by clock speed alone suggests 40 to 55 FPS at 2880 × 1864 on mains power, before any slowdown from heat. Holding 60 FPS would then need roughly 75% to 90% screen percentage, and about 35% in Low Power Mode. That leaves no room at full resolution for realistic zombies, wet surfaces or richer lighting on this Mac. Repeat the runs on mains power before relying on these figures.
+All these logs identify `UnrealEditor` with `-game`, including the additional passes previously labelled packaged. They cannot establish editor overhead or predict performance on mains.
 
 The provisional goal is p95 at or below 16.67 ms on every pass. Investigate game-thread work above 8 ms and GPU work above 15 ms separately. Full-siege acceptance still requires the [later waves and worst-case repeats](technical.md#performance-contract).

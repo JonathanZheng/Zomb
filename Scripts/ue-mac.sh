@@ -45,8 +45,8 @@ case "${1:-check}" in
         ;;
     play) "$editor" "$project" -game -nosound -log ;;
     profile)
-        # Low Power Mode holds the GPU near a quarter of its top clock.
-        if pmset -g | grep -q 'lowpowermode *1'; then
+        # Power settings can affect GPU clocks during a profile.
+        if pmset -g | grep -Eq '^[[:space:]]*lowpowermode[[:space:]]+1[[:space:]]*$'; then
             echo "Low Power Mode is on. Frame times will not show what this Mac can do." >&2
         fi
         "$editor" "$project" -game -nosound -log -ZombProfile

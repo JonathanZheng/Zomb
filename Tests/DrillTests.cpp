@@ -246,30 +246,98 @@ void CheckDoor()
     REQUIRE(Distance(QueueSlot(0, 0), QueueSlot(1, 0)) > 68);
     REQUIRE(Distance(QueueSlot(0, 0), QueueSlot(2, 1)) > 68);
 
-    Windup Tell;
-    REQUIRE(Tell.Update(0, Target::Board) == Target::None && Tell.Raised());
-    REQUIRE(Tell.Update(499'999, Target::None) == Target::None && !Tell.Raised());
-    REQUIRE(Tell.Update(500'000, Target::Player) == Target::None);
-    REQUIRE(Tell.Update(999'999, Target::Player) == Target::None);
-    REQUIRE(Tell.Update(1'000'000, Target::Player) == Target::Player && !Tell.Raised());
-    REQUIRE(Tell.Update(1'000'001, Target::Player) == Target::None);
+    Encounter Run;
+    const auto& State = Run.State();
+    const auto& Enemy = State.Walkers[0];
+    Run.Advance(499'999, {}, {Target::Board});
+    REQUIRE(Enemy.Tell.Aim == Target::Board && Enemy.Tell.DueUs == 500'000);
+    Run.Advance(1); // Reach lost just before impact.
+    REQUIRE(Enemy.Tell.Aim == Target::None && State.Boards[0] == 60);
+    Run.Advance(499'999, {}, {Target::Player});
+    REQUIRE(State.Health == 100 && Enemy.Tell.Aim == Target::Player);
+    Run.Advance(0); // An unrelated input event cannot reset the tell.
+    Run.Advance(1, {}, {Target::Player});
+    REQUIRE(State.Health == 90 && Enemy.LastAttackUs == 1'000'000 && Enemy.Tell.Aim == Target::None);
+    Run.Advance(1'499'999, {}, {Target::Player});
+    REQUIRE(State.Health == 90 && Run.FirePistol(0, Hit::Body));
+    REQUIRE(Enemy.Tell.Aim == Target::None);
+    Run.Advance(699'999, {}, {Target::Player}); // Stagger followed by a fresh tell.
+    REQUIRE(State.Health == 90);
+    Run.Advance(1, {}, {Target::Player});
+    REQUIRE(State.Health == 80);
+    Run.Restart();
+    Run.Advance(499'999, {}, {Target::Board});
+    Run.Advance(1, {}, {Target::Player});
+    REQUIRE(State.Health == 100 && State.Boards[0] == 60 && Enemy.Tell.DueUs == 999'999);
+}
+
+void CheckCutoffContacts()
+{
+    const Point Player{180, 0, 0}, Attacker{265, 0, 0};
+    REQUIRE(Distance(Player, Attacker) <= 96);
+    const Conditions Working{true, InRepairRange(Player), !OccupiesDoor(Attacker), false};
+    const Encounter::Targets Contact{Target::Player};
+    const auto Cutoff = Encounter::CutoffUs;
+    for (int FrameUs : {10'000, 16'667})
+    {
+        // The same tell spans either 50 exact frames or 30 frames with overshoot.
+        for (int OffsetUs : {-1, 0, 1})
+        {
+            Encounter Run;
+            const auto& State = Run.State();
+            Run.Advance(8'000'000, {}, {Target::Board, Target::Board});
+            REQUIRE(Run.Breached() && State.Walkers[0].LowStrike);
+            REQUIRE(Run.DamagePlayer(90) && Run.PickUp(0));
+            Run.Advance(112'000'000 - State.ElapsedUs);
+            Run.Advance(2'500'000 + OffsetUs, Working);
+            REQUIRE(State.Health == 10 && State.ElapsedUs == 114'500'000 + OffsetUs);
+            REQUIRE(State.Planks[0] == PlankState::Reserved);
+            Run.Advance(FrameUs, Working, Contact);
+            REQUIRE(State.Walkers[0].Tell.DueUs == Cutoff + OffsetUs);
+            while (State.Result == Outcome::Running)
+                Run.Advance(FrameUs, Working, Contact);
+
+            if (OffsetUs <= 0)
+            {
+                REQUIRE(State.Result == Outcome::Dead && State.Health == 0);
+                REQUIRE(State.ElapsedUs == Cutoff + OffsetUs && State.LastDamageUs == State.ElapsedUs);
+                REQUIRE(State.FirstRepairUs == -1 && State.RepairUs == 0 && Run.Breached());
+                REQUIRE(State.Planks[0] == PlankState::Carried && State.CarriedPlank == 0);
+            }
+            else
+            {
+                REQUIRE(State.Result == Outcome::Passed && State.Health == 10);
+                REQUIRE(State.ElapsedUs == Cutoff && State.FirstRepairUs == Cutoff);
+                REQUIRE(State.Planks[0] == PlankState::Used && !Run.Breached());
+            }
+        }
+    }
+
+    // A nonlethal hit tied with work cancels it. A board completed even one
+    // microsecond earlier in the same frame must remain fitted.
+    for (int LeadUs : {0, 1})
+    {
+        Encounter Run;
+        const auto& State = Run.State();
+        Run.Advance(8'000'000, {}, {Target::Board, Target::Board});
+        REQUIRE(Run.PickUp(0));
+        Run.Advance(112'000'000 - LeadUs - State.ElapsedUs);
+        Run.Advance(2'500'000 + LeadUs, Working);
+        Run.Advance(600'000, Working, Contact);
+        REQUIRE(State.Health == 90 && State.LastDamageUs == Cutoff && State.ElapsedUs == Cutoff);
+        REQUIRE(State.Result == (LeadUs ? Outcome::Passed : Outcome::Failed));
+        REQUIRE(State.FirstRepairUs == (LeadUs ? Cutoff - 1 : -1));
+        REQUIRE(State.Planks[0] == (LeadUs ? PlankState::Used : PlankState::Carried));
+    }
+    std::puts("Contacts: impacts at 115 s +/- 1 us, exact and straddling frames, damage before tied repair passed");
 }
 
 void CheckDrill(std::int64_t StartUs, bool ShouldPass)
 {
     Encounter Run;
     const auto& State = Run.State();
-    Windup Hands[2];
     while (!Run.Breached() && State.ElapsedUs < 20'000'000)
-    {
-        for (int Id = 0; Id < 2; ++Id)
-        {
-            const auto Goal = Run.CanWalkerAttack(Id) ? Target::Board : Target::None;
-            if (Hands[Id].Update(State.ElapsedUs, Goal) == Target::Board)
-                REQUIRE(Run.AttackBoard(Id));
-        }
-        Run.Advance(10'000);
-    }
+        Run.Advance(10'000, {}, {Target::Board, Target::Board});
     REQUIRE(Run.Breached() && Run.FirePistol(0, Hit::Head));
     REQUIRE(Run.Claim(Cache::Breaker) && Run.PickUp(2));
     REQUIRE(Run.Drop() && Run.Equip(Weapon::Axe));
@@ -303,6 +371,7 @@ int main()
     CheckFrameBoundaries();
     CheckProfile();
     CheckDoor();
+    CheckCutoffContacts();
     CheckRoutes();
     CheckDrill(97'000'000, true);
     CheckDrill(112'000'000, true);

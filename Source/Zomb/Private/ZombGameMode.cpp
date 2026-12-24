@@ -157,6 +157,8 @@ void AZombGameMode::SyncActors()
             if (Enemy)
                 Enemy->Assemble(*Cathedral, I);
         }
+        if (Enemy)
+            Enemy->Pose(Run.State().ElapsedUs, Run.State().Walkers[I]);
     }
 }
 
@@ -181,27 +183,27 @@ void AZombGameMode::Tick(float DeltaSeconds)
     }
 
     static const Zomb::Routes Paths(Zomb::Cathedral());
+    Zomb::Encounter::Targets Contacts{};
     int32 Waiting[2] = {};
-    for (int32 I = 0; I < Walkers.Num() && State.Health > 0; ++I)
+    for (int32 I = 0; I < Walkers.Num(); ++I)
     {
         if (auto* Enemy = Walkers[I].Get())
         {
-            Enemy->Pursue(Run, Paths, Player->Feet(), Waiting[I % 2]);
+            Contacts[I] = Enemy->Pursue(Run, Paths, Player->Feet(), Waiting[I % 2]);
             if (Enemy->IsOutside())
                 ++Waiting[I % 2];
         }
     }
 
-    // Resolve contact first. Carried stock cannot be re-reserved on the
-    // damage frame. A press lost to damage or obstruction must be repeated.
     const bool bNear = Zomb::InRepairRange(Zomb::Position(Player->Feet()));
     const bool bClear = DoorClear();
-    if (!bNear || !bClear || State.Health != Health || State.Boards != Boards)
+    if (!bNear || !bClear)
         bRepairHeld = false;
 
     Run.Advance(Clock.Tick(DeltaSeconds, FApp::GetDeltaTime()),
-        {bRepairHeld, bNear, bClear, Player->Sprinting()});
-    if (State.CarriedPlank < 0)
+        {bRepairHeld, bNear, bClear, Player->Sprinting()}, Contacts);
+    // A press lost to damage or obstruction must be repeated.
+    if (State.CarriedPlank < 0 || State.Health != Health || State.Boards != Boards)
         bRepairHeld = false;
     SyncActors();
 

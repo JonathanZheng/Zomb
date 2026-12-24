@@ -30,20 +30,6 @@ bool InRepairRange(Point Feet)
     return Feet.X >= 0 && Feet.X <= 200 && std::abs(Feet.Y) <= 155 && std::abs(Feet.Z) < 45;
 }
 
-Target Windup::Update(std::int64_t NowUs, Target InReach)
-{
-    if (Pending != InReach)
-    {
-        Pending = InReach;
-        DueUs = NowUs + DurationUs;
-    }
-    if (Pending == Target::None || NowUs < DueUs)
-        return Target::None;
-
-    Pending = Target::None;
-    return InReach;
-}
-
 Routes::Routes(const CathedralLayout& InLayout)
     : Layout(InLayout), Cost(Layout.Nodes.size(), std::vector<double>(
           Layout.Nodes.size(), std::numeric_limits<double>::infinity()))

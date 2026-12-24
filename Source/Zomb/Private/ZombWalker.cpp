@@ -66,7 +66,8 @@ bool AZombWalker::ClearPath(const UWorld& World, Zomb::Point From, Zomb::Point T
         FCollisionShape::MakeCapsule(Zomb::ProbeRadius, Zomb::ProbeHalfHeight));
 }
 
-void AZombWalker::Pursue(Zomb::Encounter& Run, const Zomb::Routes& Paths, FVector PlayerFeet, int32 Ahead)
+Zomb::Target AZombWalker::Pursue(const Zomb::Encounter& Run, const Zomb::Routes& Paths,
+                                FVector PlayerFeet, int32 Ahead)
 {
     using Zomb::Target;
     const auto& State = Run.State();
@@ -102,13 +103,6 @@ void AZombWalker::Pursue(Zomb::Encounter& Run, const Zomb::Routes& Paths, FVecto
         ReplanUs = Now + 160'000;
     }
 
-    const Target Impact = Tell.Update(Now, Run.CanWalkerAttack(Slot) ? Strike : Target::None);
-    if (Impact != Target::None)
-        bLowStrike = Impact == Target::Board && State.Boards[0] == 0;
-    if ((Impact == Target::Board && Run.AttackBoard(Slot)) ||
-        (Impact == Target::Player && Run.AttackPlayer(Slot)))
-        FollowThroughUs = Now + 140'000;
-
     const FVector Direction = (Destination - Here).GetSafeNormal2D();
     if (!bStaggered && Strike == Target::None && FVector::Dist2D(Here, Destination) > 10)
         AddMovementInput(Direction, 1.f, true);
@@ -119,21 +113,23 @@ void AZombWalker::Pursue(Zomb::Encounter& Run, const Zomb::Routes& Paths, FVecto
         SetActorRotation(FRotator::ZeroRotator);
     else if (!Direction.IsNearlyZero())
         SetActorRotation(Direction.Rotation());
-    Pose(Now, bStaggered);
+    return Strike;
 }
 
-void AZombWalker::Pose(int64 NowUs, bool bStaggered)
+void AZombWalker::Pose(int64 NowUs, const Zomb::Walker& State)
 {
+    const bool bStaggered = NowUs < State.StaggerUntilUs;
+    const bool bContact = !bStaggered && State.LastAttackUs >= 0 && NowUs - State.LastAttackUs < 140'000;
+    const bool bRaised = State.Tell.Aim != Zomb::Target::None;
     const double Phase = NowUs * 0.000008 + Slot * 1.5;
     const double Stride = FMath::Sin(Phase) * FMath::Min(1.0, GetVelocity().Size2D() / 138.0);
     for (int32 I = 0; I < 2; ++I)
     {
         const double Side = I == 0 ? -1.0 : 1.0;
-        const bool bContact = !bStaggered && NowUs < FollowThroughUs;
-        const double Angle = bContact ? (bLowStrike ? -28.0 : 0.0) : Tell.Raised() ? 42.0 :
+        const double Angle = bContact ? (State.LowStrike ? -28.0 : 0.0) : bRaised ? 42.0 :
             bStaggered ? -85.0 : -57.0 + Side * Stride * 12.0;
         const FRotator Swing(Angle, 0, 0);
-        const FVector Shoulder(bContact && bLowStrike ? 9 : 0, Side * (bContact ? 22.0 : 29.0), 38);
+        const FVector Shoulder(bContact && State.LowStrike ? 9 : 0, Side * (bContact ? 22.0 : 29.0), 38);
         Arms[I]->SetRelativeLocationAndRotation(Shoulder + Swing.Vector() * 35, Swing);
         Legs[I]->SetRelativeRotation(FRotator(Side * Stride * 19.0, 0, 0));
     }

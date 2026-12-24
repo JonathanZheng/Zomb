@@ -45,42 +45,92 @@ void Encounter::AdvanceClock(std::int64_t DeltaUs, bool Sprinting)
         SprintRemainingUs + (Sprint ? -DeltaUs : DeltaUs), 0, FullSprintUs);
 }
 
-void Encounter::Advance(std::int64_t DeltaUs, Conditions Input)
+std::int64_t Encounter::NextContactEvent(const Targets& InReach, std::int64_t EndUs)
+{
+    for (std::size_t Id = 0; Id < Run.Walkers.size(); ++Id)
+    {
+        Walker& Enemy = Run.Walkers[Id];
+        const Target Aim = InReach[Id];
+        if (Enemy.Health <= 0 || Aim == Target::None || (Aim == Target::Board && Breached()))
+        {
+            Enemy.Tell = {};
+            continue;
+        }
+
+        // A long frame can contain both the end of a cooldown and a new tell.
+        const auto ReadyUs = (std::max)(Enemy.NextAttackUs, Enemy.StaggerUntilUs);
+        if (ReadyUs > Run.ElapsedUs)
+        {
+            Enemy.Tell = {};
+            EndUs = (std::min)(EndUs, ReadyUs);
+            continue;
+        }
+        if (Enemy.Tell.Aim != Aim)
+            Enemy.Tell = {Aim, Run.ElapsedUs + WindupUs};
+        EndUs = (std::min)(EndUs, Enemy.Tell.DueUs);
+    }
+    return EndUs;
+}
+
+void Encounter::ResolveContacts()
+{
+    for (std::size_t Id = 0; Id < Run.Walkers.size(); ++Id)
+    {
+        auto& Tell = Run.Walkers[Id].Tell;
+        if (Tell.DueUs != Run.ElapsedUs)
+            continue;
+
+        const Target Aim = Tell.Aim;
+        Tell = {};
+        if (Aim == Target::Board)
+            AttackBoard(static_cast<int>(Id));
+        else if (Aim == Target::Player)
+            AttackPlayer(static_cast<int>(Id));
+    }
+}
+
+void Encounter::CompleteRepair()
+{
+    Run.Boards[Breached() ? 1 : 0] = 60;
+    Run.Planks[EncounterSlot(Run.CarriedPlank)] = PlankState::Used;
+    Run.CarriedPlank = -1;
+    Run.RepairUs = 0;
+    if (Run.FirstRepairUs < 0)
+        Run.FirstRepairUs = Run.ElapsedUs;
+}
+
+void Encounter::Advance(std::int64_t DeltaUs, Conditions Input, const Targets& InReach)
 {
     if (Run.Result != Outcome::Running || DeltaUs < 0)
         return;
 
     // Clamp before adding so even a very long frame cannot wrap or grant extra time.
-    auto RemainingUs = (std::min)(DeltaUs, CutoffUs - Run.ElapsedUs);
+    const auto EndUs = Run.ElapsedUs + (std::min)(DeltaUs, CutoffUs - Run.ElapsedUs);
     if (CanRepair(Input))
     {
-        const auto Plank = EncounterSlot(Run.CarriedPlank);
-        Run.Planks[Plank] = PlankState::Reserved;
+        Run.Planks[EncounterSlot(Run.CarriedPlank)] = PlankState::Reserved;
         Run.ReloadUntilUs = 0;
-
-        // Empty hands can allow sprinting for the rest of an oversized frame.
-        const auto WorkUs = (std::min)(RemainingUs, RepairDurationUs - Run.RepairUs);
-        AdvanceClock(WorkUs, Input.Sprinting);
-        Run.RepairUs += WorkUs;
-        RemainingUs -= WorkUs;
-        if (Run.RepairUs == RepairDurationUs)
-        {
-            if (CanRepair(Input) && Run.Planks[Plank] == PlankState::Reserved)
-            {
-                Run.Boards[Breached() ? 1 : 0] = 60;
-                Run.Planks[Plank] = PlankState::Used;
-                Run.CarriedPlank = -1;
-                if (Run.FirstRepairUs < 0)
-                    Run.FirstRepairUs = Run.ElapsedUs;
-            }
-            CancelRepair();
-        }
     }
     else
     {
         CancelRepair();
     }
-    AdvanceClock(RemainingUs, Input.Sprinting);
+
+    // Include the clamped endpoint. Earlier completions stand, but simultaneous
+    // damage releases the reservation before it can consume the plank.
+    while (Run.ElapsedUs < EndUs && Run.Result == Outcome::Running)
+    {
+        auto NextUs = NextContactEvent(InReach, EndUs);
+        if (RepairReserved())
+        {
+            NextUs = (std::min)(NextUs, Run.ElapsedUs + RepairDurationUs - Run.RepairUs);
+            Run.RepairUs += NextUs - Run.ElapsedUs;
+        }
+        AdvanceClock(NextUs - Run.ElapsedUs, Input.Sprinting);
+        ResolveContacts();
+        if (RepairReserved() && Run.RepairUs == RepairDurationUs)
+            CompleteRepair();
+    }
 
     for (std::size_t Id = 0; Id < Run.Walkers.size(); ++Id)
     {
@@ -102,7 +152,7 @@ void Encounter::Advance(std::int64_t DeltaUs, Conditions Input)
         Run.ReloadUntilUs = 0;
     }
 
-    if (Run.ElapsedUs == CutoffUs)
+    if (Run.Result == Outcome::Running && Run.ElapsedUs == CutoffUs)
     {
         CancelRepair();
         Run.Result = Run.FirstRepairUs >= 0 ? Outcome::Passed : Outcome::Failed;
@@ -149,6 +199,7 @@ void Encounter::HitWalker(int WalkerId, int Damage)
     Enemy.LastHitUs = Run.ElapsedUs;
     Enemy.Health = (std::max)(0, Enemy.Health - Damage);
     Enemy.StaggerUntilUs = Run.ElapsedUs + 200'000;
+    Enemy.Tell = {};
 }
 
 bool Encounter::FirePistol(int WalkerId, Hit Contact)
@@ -204,11 +255,20 @@ bool Encounter::CanWalkerAttack(int WalkerId) const
     return Run.ElapsedUs >= Enemy.NextAttackUs && Run.ElapsedUs >= Enemy.StaggerUntilUs;
 }
 
+void Encounter::RecordAttack(int WalkerId, bool LowStrike)
+{
+    Walker& Enemy = Run.Walkers[EncounterSlot(WalkerId)];
+    Enemy.Tell = {};
+    Enemy.LastAttackUs = Run.ElapsedUs;
+    Enemy.LowStrike = LowStrike;
+    Enemy.NextAttackUs = Run.ElapsedUs + WalkerCooldownUs;
+}
+
 bool Encounter::AttackBoard(int WalkerId)
 {
     if (!CanWalkerAttack(WalkerId) || Breached())
         return false;
-    Run.Walkers[EncounterSlot(WalkerId)].NextAttackUs = Run.ElapsedUs + WalkerCooldownUs;
+    RecordAttack(WalkerId, Run.Boards[0] == 0);
     Run.Boards[Run.Boards[0] > 0 ? 0 : 1] -= EncounterMeleeDamage;
     CancelRepair();
     return true;
@@ -218,7 +278,7 @@ bool Encounter::AttackPlayer(int WalkerId)
 {
     if (!CanWalkerAttack(WalkerId))
         return false;
-    Run.Walkers[EncounterSlot(WalkerId)].NextAttackUs = Run.ElapsedUs + WalkerCooldownUs;
+    RecordAttack(WalkerId, false);
     return DamagePlayer(EncounterMeleeDamage);
 }
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 
 namespace Zomb
@@ -10,6 +11,14 @@ enum class Weapon { Pistol, Axe };
 enum class Cache { Breaker, Vestry };
 enum class Hit { Miss, Body, Head };
 enum class PlankState { Stored, Staged, Carried, Dropped, Reserved, Used };
+enum class Target { None, Board, Player };
+inline constexpr std::size_t WalkerCount = 6;
+
+struct Windup
+{
+    Target Aim = Target::None;
+    std::int64_t DueUs = 0;
+};
 
 struct Conditions
 {
@@ -29,13 +38,16 @@ struct Walker
     std::int64_t LastHitUs = -1;
     std::int64_t StaggerUntilUs = 0; // Hit reaction blocks attacks for 200 ms.
     std::int64_t NextAttackUs = 0;
+    Windup Tell;
+    std::int64_t LastAttackUs = -1;
+    bool LowStrike = false;
 };
 
 struct EncounterState
 {
     Outcome Result = Outcome::Running;
     std::int64_t ElapsedUs = 0;
-    std::array<Walker, 6> Walkers{};
+    std::array<Walker, WalkerCount> Walkers{};
     std::array<int, 2> Boards{60, 60}; // Outer first. Rebuild the inner board first.
     int Health = 100;
     std::int64_t LastDamageUs = -1;
@@ -62,16 +74,17 @@ public:
     static constexpr std::int64_t AxeCooldownUs = 800'000;
     static constexpr std::int64_t ReloadDurationUs = 1'500'000;
     static constexpr std::int64_t WalkerCooldownUs = 1'000'000;
+    static constexpr std::int64_t WindupUs = 500'000;
+    using Targets = std::array<Target, WalkerCount>;
 
     Encounter();
     const EncounterState& State() const { return Run; }
     void Restart();
 
-    // Input holds for the entire interval, including its endpoint. Split at changes,
-    // applying damage before advancing through a simultaneous repair or cutoff.
-    // Zero time can reserve or cancel work. Negative time is ignored. Scoring at
-    // 115 s includes repairs completed on that tick. Terminal states freeze.
-    void Advance(std::int64_t DeltaUs, Conditions Input = {});
+    // Supply one reachable target per walker for this interval. Split at changes.
+    // At equal timestamps, resolve contacts, finish uninterrupted work, then score.
+    // Zero time only changes the repair reservation. Terminal states freeze.
+    void Advance(std::int64_t DeltaUs, Conditions Input = {}, const Targets& InReach = {});
     bool Breached() const;
     double Stamina() const; // 0–100, tracked internally as integer sprint time.
     bool CanSprint() const;
@@ -104,6 +117,10 @@ private:
     std::int64_t SprintRemainingUs = FullSprintUs;
 
     void AdvanceClock(std::int64_t DeltaUs, bool Sprinting);
+    std::int64_t NextContactEvent(const Targets& InReach, std::int64_t EndUs);
+    void ResolveContacts();
+    void RecordAttack(int WalkerId, bool LowStrike);
+    void CompleteRepair();
     bool LiveWalker(int WalkerId) const;
     void HitWalker(int WalkerId, int Damage);
     void CancelRepair();

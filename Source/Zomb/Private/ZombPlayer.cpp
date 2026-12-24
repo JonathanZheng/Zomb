@@ -1,0 +1,159 @@
+#include "ZombPlayer.h"
+
+#include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/InputComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "ZombCathedral.h"
+#include "ZombGameMode.h"
+
+AZombPlayer::AZombPlayer()
+{
+    PrimaryActorTick.bCanEverTick = true;
+    GetCapsuleComponent()->InitCapsuleSize(34.f, 88.f);
+    GetCapsuleComponent()->CanCharacterStepUpOn = ECB_No;
+    GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
+    GetCharacterMovement()->MaxWalkSpeed = 360.f;
+    GetCharacterMovement()->MaxStepHeight = 40.f;
+    bUseControllerRotationYaw = true;
+    Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Eyes"));
+    Camera->SetupAttachment(GetRootComponent());
+    Camera->SetRelativeLocation({0, 0, 72});
+    Camera->bUsePawnControlRotation = true;
+    Camera->SetFieldOfView(90.f);
+    Camera->bOverrideAspectRatioAxisConstraint = true;
+    Camera->AspectRatioAxisConstraint = AspectRatio_MaintainXFOV;
+    Pistol = CreateDefaultSubobject<USceneComponent>(TEXT("Pistol"));
+    Pistol->SetupAttachment(Camera);
+    Axe = CreateDefaultSubobject<USceneComponent>(TEXT("Axe"));
+    Axe->SetupAttachment(Camera);
+}
+
+void AZombPlayer::BeginPlay()
+{
+    Super::BeginPlay();
+    Mode = GetWorld()->GetAuthGameMode<AZombGameMode>();
+    if (!Mode || !Mode->Scene())
+        return;
+
+    auto& Scene = *Mode->Scene();
+    const FColor Steel(74, 87, 103);
+    const FColor Grip(49, 57, 72);
+    Scene.Part(Pistol, {8, 0, 0}, {22, 4.5, 5}, Steel);
+    Scene.Part(Pistol, {1, 0, -6}, {7, 4, 12}, Grip);
+    Scene.Part(Pistol, {15, 0, 3}, {1, 1, 1}, {235, 181, 78});
+    Scene.Part(Axe, {0, 0, 0}, {4, 4, 48}, {159, 106, 68});
+    Scene.Part(Axe, {5, 0, 19}, {17, 6, 10}, Steel);
+    Scene.Part(Axe, {12, 0, 19}, {4, 4, 14}, {190, 195, 202});
+    Plank = Scene.Part(Camera, {34, -23, -20}, {67, 8, 10}, {237, 168, 78});
+    Plank->SetRelativeRotation(FRotator(5, 8, 0));
+    Plank->SetVisibility(false);
+    Axe->SetVisibility(false, true);
+}
+
+void AZombPlayer::SetupPlayerInputComponent(UInputComponent* Input)
+{
+    Super::SetupPlayerInputComponent(Input);
+    Mode = GetWorld()->GetAuthGameMode<AZombGameMode>();
+    if (!Mode)
+        return;
+
+    Input->BindAxis(TEXT("Forward"), this, &AZombPlayer::Forward);
+    Input->BindAxis(TEXT("Strafe"), this, &AZombPlayer::Strafe);
+    Input->BindAxis(TEXT("Turn"), this, &AZombPlayer::Turn);
+    Input->BindAxis(TEXT("Look"), this, &AZombPlayer::Look);
+    Input->BindAction(TEXT("Sprint"), IE_Pressed, this, &AZombPlayer::StartSprint);
+    Input->BindAction(TEXT("Sprint"), IE_Released, this, &AZombPlayer::EndSprint);
+    Input->BindAction(TEXT("StartDrill"), IE_Pressed, Mode.Get(), &AZombGameMode::StartDrill);
+    Input->BindAction(TEXT("Attack"), IE_Pressed, Mode.Get(), &AZombGameMode::Attack);
+    Input->BindAction(TEXT("Pistol"), IE_Pressed, Mode.Get(), &AZombGameMode::EquipPistol);
+    Input->BindAction(TEXT("Axe"), IE_Pressed, Mode.Get(), &AZombGameMode::EquipAxe);
+    Input->BindAction(TEXT("Reload"), IE_Pressed, Mode.Get(), &AZombGameMode::Reload);
+    Input->BindAction(TEXT("Interact"), IE_Pressed, Mode.Get(), &AZombGameMode::Use);
+    Input->BindAction(TEXT("Interact"), IE_Released, Mode.Get(), &AZombGameMode::Release).bExecuteWhenPaused = true;
+    Input->BindAction(TEXT("Drop"), IE_Pressed, Mode.Get(), &AZombGameMode::Drop);
+    Input->BindAction(TEXT("WorkLights"), IE_Pressed, Mode.Get(), &AZombGameMode::ToggleLights);
+    Input->BindAction(TEXT("PauseDrill"), IE_Pressed, Mode.Get(), &AZombGameMode::PauseDrill).bExecuteWhenPaused = true;
+    Input->BindAction(TEXT("RestartDrill"), IE_Pressed, Mode.Get(), &AZombGameMode::RestartDrill).bExecuteWhenPaused = true;
+    Input->BindAction(TEXT("HudScale"), IE_Pressed, Mode.Get(), &AZombGameMode::ToggleHud).bExecuteWhenPaused = true;
+    Input->BindAction(TEXT("CaptureView"), IE_Pressed, Mode.Get(), &AZombGameMode::CaptureView);
+}
+
+void AZombPlayer::Forward(float Value)
+{
+    if (Mode && Mode->Active())
+        AddMovementInput(GetActorForwardVector(), Value);
+}
+
+void AZombPlayer::Strafe(float Value)
+{
+    if (Mode && Mode->Active())
+        AddMovementInput(GetActorRightVector(), Value);
+}
+
+void AZombPlayer::Turn(float Value)
+{
+    if (Mode && Mode->Active())
+        AddControllerYawInput(Value);
+}
+
+void AZombPlayer::Look(float Value)
+{
+    if (Mode && Mode->Active())
+        AddControllerPitchInput(Value);
+}
+
+FVector AZombPlayer::Feet() const
+{
+    return GetActorLocation() - FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+}
+
+FVector AZombPlayer::AimOrigin() const
+{
+    return Camera->GetComponentLocation();
+}
+
+FVector AZombPlayer::Muzzle() const
+{
+    return AimOrigin() + GetControlRotation().RotateVector({42, 13, -12});
+}
+
+bool AZombPlayer::Sprinting() const
+{
+    return bSprint && Mode && Mode->CanSprint() && GetVelocity().SizeSquared2D() > 1;
+}
+
+void AZombPlayer::StopInput()
+{
+    bSprint = false;
+    ConsumeMovementInputVector();
+    GetCharacterMovement()->StopMovementImmediately();
+}
+
+void AZombPlayer::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    if (!Mode || !Plank)
+        return;
+
+    const auto& Run = Mode->Drill();
+    const auto& State = Run.State();
+    if (Run.Stamina() <= 0)
+        bSprint = false;
+    GetCharacterMovement()->MaxWalkSpeed = bSprint && Mode->CanSprint() ? 600.f : 360.f;
+
+    const bool bPistol = State.Equipped == Zomb::Weapon::Pistol;
+    Pistol->SetVisibility(bPistol, true);
+    Axe->SetVisibility(!bPistol && State.CarriedPlank < 0, true);
+    Plank->SetVisibility(State.CarriedPlank >= 0);
+
+    const bool bReload = State.ReloadUntilUs > State.ElapsedUs;
+    const float Kick = FMath::Clamp(static_cast<float>(State.NextAttackUs - State.ElapsedUs) / 250000.f, 0.f, 1.f);
+    Pistol->SetRelativeLocationAndRotation({23, 13, bReload ? -23.0 : -12.0},
+        FRotator(bReload ? -30.f : Kick * 6.f, -4, 0));
+    const double Arc = FMath::Sin(PI * Mode->SwingPhase());
+    Axe->SetRelativeLocationAndRotation({31 + 52 * Arc, 22 - 22 * Arc, -24 + 31 * Arc},
+        FRotator(-8 - 85 * Arc, -20 + 20 * Arc, 12));
+}

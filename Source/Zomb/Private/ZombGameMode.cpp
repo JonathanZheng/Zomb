@@ -1,0 +1,257 @@
+#include "ZombGameMode.h"
+
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
+#include "GameFramework/Controller.h"
+#include "GameFramework/PawnMovementComponent.h"
+#include "GameFramework/PlayerStart.h"
+#include "HAL/PlatformMemory.h"
+#include "HAL/PlatformTime.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "UnrealClient.h"
+#include "ZombCathedral.h"
+#include "ZombHUD.h"
+#include "ZombPlayer.h"
+#include "ZombWalker.h"
+
+namespace
+{
+constexpr int64 AxeContactUs = 175'000;
+const FRotator FaceWest(0, 180, 0);
+}
+
+AZombGameMode::AZombGameMode()
+{
+    DefaultPawnClass = AZombPlayer::StaticClass();
+    HUDClass = AZombHUD::StaticClass();
+    PrimaryActorTick.bCanEverTick = true;
+    PrimaryActorTick.bStartWithTickEnabled = true;
+    PrimaryActorTick.TickGroup = TG_PostPhysics;
+}
+
+void AZombGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
+{
+    Super::InitGame(MapName, Options, ErrorMessage);
+    bProfile = FParse::Param(FCommandLine::Get(), TEXT("ZombProfile"));
+    Cathedral = GetWorld()->SpawnActor<AZombCathedral>();
+    if (!Cathedral || !Cathedral->Build())
+    {
+        ErrorMessage = TEXT("Could not create the cathedral. Check the engine BasicShapes content.");
+        return;
+    }
+    Cathedral->Sync(Run.State());
+    const FVector Spawn = Zomb::World(Zomb::Cathedral().PlayerStart) + FVector(0, 0, 91);
+    StartPoint = GetWorld()->SpawnActor<APlayerStart>(Spawn, FaceWest);
+    if (!StartPoint)
+        ErrorMessage = TEXT("Could not create the west door player start.");
+    Walkers.SetNum(static_cast<int32>(Run.State().Walkers.size()));
+}
+
+AActor* AZombGameMode::ChoosePlayerStart_Implementation(AController* Player)
+{
+    return StartPoint ? StartPoint.Get() : Super::ChoosePlayerStart_Implementation(Player);
+}
+
+AZombPlayer* AZombGameMode::Defender() const
+{
+    return Cast<AZombPlayer>(UGameplayStatics::GetPlayerCharacter(this, 0));
+}
+
+bool AZombGameMode::Active() const
+{
+    return bStarted && Run.State().Result == Zomb::Outcome::Running && !UGameplayStatics::IsGamePaused(this);
+}
+
+void AZombGameMode::StartDrill()
+{
+    if (bStarted || !Defender())
+        return;
+
+    bStarted = true;
+    SyncActors();
+    RecordPose(TEXT("assault"));
+}
+
+void AZombGameMode::RestartDrill()
+{
+    UGameplayStatics::SetGamePaused(this, false);
+    for (auto& Enemy : Walkers)
+    {
+        if (Enemy)
+            Enemy->Destroy();
+        Enemy = nullptr;
+    }
+    Run.Restart();
+    Profile = {};
+    bStarted = false;
+    bLights = true;
+    bSwingPending = bRepairHeld = false;
+    SwingStartUs = -1;
+    Clock = {};
+    Cathedral->ResetPlanks();
+    Cathedral->Sync(Run.State());
+    Cathedral->SetWorkLights(bLights);
+    if (auto* Player = Defender())
+    {
+        Player->StopInput();
+        Player->SetActorLocationAndRotation(StartPoint->GetActorLocation(), FaceWest,
+            false, nullptr, ETeleportType::TeleportPhysics);
+        if (auto* Controller = Player->GetController())
+            Controller->SetControlRotation(FaceWest);
+    }
+    RecordPose(TEXT("reset"));
+}
+
+void AZombGameMode::PauseDrill()
+{
+    if (!bStarted || Run.State().Result != Zomb::Outcome::Running)
+        return;
+    if (auto* Player = Defender())
+        Player->StopInput();
+    Profile.Discontinuity();
+    UGameplayStatics::SetGamePaused(this, !UGameplayStatics::IsGamePaused(this));
+}
+
+void AZombGameMode::ToggleLights()
+{
+    bLights = !bLights;
+    Cathedral->SetWorkLights(bLights);
+    RecordPose(bLights ? TEXT("work lights") : TEXT("emergency lights"));
+}
+
+void AZombGameMode::CaptureView()
+{
+    const auto* Client = GetWorld()->GetGameViewport();
+    if (!Client || !Client->Viewport || FScreenshotRequest::IsScreenshotRequested())
+        return;
+    const FIntPoint Viewport = Client->Viewport->GetSizeXY();
+    UE_LOG(LogTemp, Display, TEXT("Zomb capture requested. Viewport %d x %d, lights %s, HUD %s"),
+        Viewport.X, Viewport.Y, bLights ? TEXT("on") : TEXT("off"), bLargeHud ? TEXT("large") : TEXT("default"));
+    RecordPose(TEXT("capture"));
+    FScreenshotRequest::RequestScreenshot(true, true);
+}
+
+void AZombGameMode::SyncActors()
+{
+    Cathedral->Sync(Run.State());
+    for (int32 I = 0; I < Walkers.Num(); ++I)
+    {
+        auto& Enemy = Walkers[I];
+        if (Run.State().Walkers[I].Health <= 0)
+        {
+            if (Enemy)
+                Enemy->Destroy();
+            Enemy = nullptr;
+        }
+        else if (!Enemy)
+        {
+            // Failed spawns stay queued at the exterior grille. Never adjust
+            // through the wall to an open space inside the cathedral.
+            FActorSpawnParameters Params;
+            Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding;
+            const FVector Spawn(-570, Zomb::QueueSlot(I, 0).Y, 91);
+            Enemy = GetWorld()->SpawnActor<AZombWalker>(Spawn, FRotator::ZeroRotator, Params);
+            if (Enemy)
+                Enemy->Assemble(*Cathedral, I);
+        }
+    }
+}
+
+void AZombGameMode::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    auto* Player = Defender();
+    if (!Active() || !Player)
+        return;
+
+    const auto& State = Run.State();
+    const auto Before = State.ElapsedUs;
+    const auto FirstRepair = State.FirstRepairUs;
+    const bool bWasOpen = Run.Breached();
+    const auto Boards = State.Boards;
+    const int32 Health = State.Health;
+
+    if (bSwingPending && Before - SwingStartUs >= AxeContactUs)
+    {
+        bSwingPending = false;
+        ResolveAttack(true);
+    }
+
+    static const Zomb::Routes Paths(Zomb::Cathedral());
+    int32 Waiting[2] = {};
+    for (int32 I = 0; I < Walkers.Num() && State.Health > 0; ++I)
+    {
+        if (auto* Enemy = Walkers[I].Get())
+        {
+            Enemy->Pursue(Run, Paths, Player->Feet(), Waiting[I % 2]);
+            if (Enemy->IsOutside())
+                ++Waiting[I % 2];
+        }
+    }
+
+    // Resolve contact first. Carried stock cannot be re-reserved on the
+    // damage frame. A press lost to damage or obstruction must be repeated.
+    const bool bNear = Zomb::InRepairRange(Zomb::Position(Player->Feet()));
+    const bool bClear = DoorClear();
+    if (!bNear || !bClear || State.Health != Health || State.Boards != Boards)
+        bRepairHeld = false;
+
+    Run.Advance(Clock.Tick(DeltaSeconds, FApp::GetDeltaTime()),
+        {bRepairHeld, bNear, bClear, Player->Sprinting()});
+    if (State.CarriedPlank < 0)
+        bRepairHeld = false;
+    SyncActors();
+
+    if (Before < Zomb::Encounter::AssaultUs && State.ElapsedUs >= Zomb::Encounter::AssaultUs)
+        RecordPose(TEXT("lull"));
+    if (!bWasOpen && Run.Breached())
+        RecordPose(TEXT("west breach"));
+    if (State.FirstRepairUs != FirstRepair)
+        RecordPose(TEXT("board fitted"));
+    if (bProfile)
+        SampleProfile(Before);
+    if (State.Result != Zomb::Outcome::Running)
+    {
+        Player->StopInput();
+        for (auto& Enemy : Walkers)
+            if (Enemy)
+                Enemy->GetMovementComponent()->StopMovementImmediately();
+        RecordPose(State.Result == Zomb::Outcome::Dead ? TEXT("dead") :
+            State.Result == Zomb::Outcome::Passed ? TEXT("passed") : TEXT("missed deadline"));
+    }
+}
+
+void AZombGameMode::SampleProfile(int64 Before)
+{
+    const auto& State = Run.State();
+    int32 Living = 0;
+    for (const auto& Enemy : Walkers)
+        if (Enemy)
+            ++Living;
+    Profile.Tick(FPlatformTime::Seconds(), Living);
+    const bool bFinished = State.Result != Zomb::Outcome::Running;
+    if (Before == 0 || Before / 1'000'000 != State.ElapsedUs / 1'000'000 || bFinished)
+        Profile.ObserveMemory(FPlatformMemory::GetStats().UsedPhysical);
+    if (bFinished && Profile.Samples())
+    {
+        Profile.Finish();
+        UE_LOG(LogTemp, Display,
+            TEXT("Zomb profile (game tick intervals) n=%d p50=%.3f p95=%.3f p99=%.3f ms ")
+            TEXT("max sampled process memory=%.1f MiB peak walkers=%d"),
+            static_cast<int32>(Profile.Samples()), Profile.Percentile(50), Profile.Percentile(95),
+            Profile.Percentile(99), static_cast<double>(Profile.MaxResidentBytes()) / 1048576.0, Profile.PeakEnemies());
+    }
+}
+
+void AZombGameMode::RecordPose(const TCHAR* Event) const
+{
+    if (const auto* Player = Defender())
+    {
+        UE_LOG(LogTemp, Display, TEXT("Zomb %s  t=%.6f  hp=%d  eyes=%s  aim=%s"),
+            Event, Run.State().ElapsedUs / 1e6, Run.State().Health,
+            *Player->AimOrigin().ToString(), *Player->GetControlRotation().ToString());
+    }
+}

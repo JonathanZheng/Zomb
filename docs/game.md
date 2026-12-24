@@ -26,7 +26,7 @@ The west stair offers a short retreat from the doors. The east stair gives a lon
 
 ## What a defense costs
 
-Start with 100 health, an axe, a loaded 12-round pistol, 24 spare rounds, two staged planks and two trap kits. Each single-use cache contains 12 rounds, four shells, two planks and a dressing worth 30 health, capped at 100. The shotgun starts with four shells. No drops, passive healing or resupply between waves. Carry one bulky plank at a time, with starting planks stacked at the west doors.
+Start with 100 health, an axe, a loaded 12-round pistol, 24 spare rounds, two staged planks and two trap kits. Each single-use cache contains 12 rounds, four shells, two planks and a dressing worth 30 health, capped at 100. The shotgun starts with four shells. Enemies drop no loot. There is no passive healing or resupply between waves. Carry one plank at a time. The two starting spares sit beside the west doors. Opening a cache places both spare planks beside it, even if you already carry one. Each stays there across waves until picked up individually.
 
 * Each entrance starts with two boards of 60 durability each. Hits remove the outer board first. At zero boards the lane opens. Fit one plank per board with a three-second uninterrupted action while the threshold is clear. Damage cancels work without consuming stock.
 * Spend one kit at a marked landing to place a single-use wire snare that stops a group for four seconds, or a powered arc plate that deals 100 damage to its occupants once. Both affect infected only. A dark plate retains its charge until power returns.

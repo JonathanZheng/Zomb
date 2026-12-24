@@ -27,6 +27,6 @@ When accessible, inspect the reel in motion and log representative frame positio
 | West doors toward breaker, power on then off | Shadow detail, depth and exposure recovery | Four of five viewers locate the east stair within two seconds in both states |
 | Gallery pan across nave during a runner dash | Motion stability, silhouette and parallax | Four of five identify the runner before it reaches cover |
 | One metre from a brute breaking oak, then reload | Surface response, weight and hand contact | Review ten repetitions with no visible floating grip or premature fracture |
-| East stair climb into dawn | Indirect light, edge shimmer and foot contact | No planted foot slides over 3 cm across ten steps |
+| Follow a walker up the east stair at dawn | Indirect light, edge shimmer and foot contact | For ten consecutive steps, track the walker’s planted sole marker relative to its tread each frame. Maximum horizontal displacement from initial flat contact through heel lift must be at most 3 cm per step. |
 
 Have three reviewers independently score each comparable feature as below, equal or above the reel. Require at least two equal or better votes per feature and all internal gates. Missing footage or no comparable views leaves the quality decision open. Recheck failures with identical camera paths and the [desktop performance capture](technical.md#performance-contract).

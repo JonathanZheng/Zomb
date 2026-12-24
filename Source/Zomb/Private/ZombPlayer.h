@@ -6,6 +6,7 @@
 
 class AZombGameMode;
 class UCameraComponent;
+class UStaticMeshComponent;
 
 UCLASS()
 class AZombPlayer final : public ACharacter

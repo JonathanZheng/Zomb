@@ -41,6 +41,7 @@ FColor SurfaceTint(Zomb::Surface Kind)
 AZombCathedral::AZombCathedral()
 {
     SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Blockout")));
+    GetRootComponent()->SetMobility(EComponentMobility::Static);
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Shape(TEXT("/Engine/BasicShapes/Cube.Cube"));
     static ConstructorHelpers::FObjectFinder<UMaterialInterface> Paint(
         TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
@@ -63,6 +64,7 @@ UStaticMeshComponent* AZombCathedral::Part(USceneComponent* Parent, FVector Cent
                                          FColor Color, bool bHitTest)
 {
     auto* Mesh = NewObject<UStaticMeshComponent>(Parent->GetOwner());
+    Mesh->SetMobility(EComponentMobility::Movable);
     Mesh->SetupAttachment(Parent);
     Mesh->SetStaticMesh(Cube);
     Mesh->SetRelativeLocation(Center);
@@ -94,6 +96,7 @@ bool AZombCathedral::Build()
         if (!Batch)
         {
             Batch = NewObject<UInstancedStaticMeshComponent>(this);
+            Batch->SetMobility(EComponentMobility::Static);
             Batch->SetupAttachment(GetRootComponent());
             Batch->SetStaticMesh(Cube);
             Batch->SetCollisionObjectType(ECC_WorldStatic);

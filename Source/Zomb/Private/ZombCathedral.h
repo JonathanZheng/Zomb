@@ -10,6 +10,7 @@ class UBoxComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UPointLightComponent;
+class USceneComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
 

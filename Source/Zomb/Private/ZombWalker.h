@@ -6,6 +6,7 @@
 #include "ZombWalker.generated.h"
 
 class AZombCathedral;
+class UPrimitiveComponent;
 class UStaticMeshComponent;
 namespace Zomb { class Encounter; }
 

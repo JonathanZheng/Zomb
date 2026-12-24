@@ -3,6 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "CollisionQueryParams.h"
+#include "Components/PointLightComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -295,6 +296,31 @@ bool FZombWorldSmoke::RunTest(const FString& Parameters)
         TestTrue(FString::Printf(TEXT("Clear static edge %d - %d"), Link.From, Link.To),
             AZombWalker::ClearPath(*World, A, B) && AZombWalker::ClearPath(*World, B, A));
     }
+
+    TArray<UPointLightComponent*> Lamps;
+    Mode->Scene()->GetComponents(Lamps);
+    const auto CheckLights = [&](bool bPowered)
+    {
+        int32 Visible = 0, Local = 0;
+        for (auto* Light : Lamps)
+        {
+            if (!Light->IsVisible())
+                continue;
+            ++Visible;
+            if (Light->AttenuationRadius == 510.f)
+                ++Local;
+            if (!bPowered)
+                TestTrue(TEXT("Full emergency coverage"), Light->AttenuationRadius == Zomb::Lamp::EmergencyRadius &&
+                         Light->LightFalloffExponent == 2.f);
+        }
+        TestEqual(TEXT("Visible cathedral lamps"), Visible, bPowered ? 21 : 11);
+        TestEqual(TEXT("Local lanterns"), Local, bPowered ? 7 : 0);
+    };
+    CheckLights(true);
+    Mode->ToggleLights();
+    CheckLights(false);
+    Mode->ToggleLights();
+    CheckLights(true);
 
     // Exercise the actual collision components, including visibility at
     // board height. The grille must never admit the player.

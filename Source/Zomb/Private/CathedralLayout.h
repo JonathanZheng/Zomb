@@ -33,10 +33,15 @@ struct Sign
     double Height; // Character height in centimetres.
 };
 
+enum class LampKind { Work, NavePendant, Emergency, EmergencyFill };
+
 struct Lamp
 {
+    static constexpr float EmergencyRadius = 760; // Full reach during an outage.
     Point Center;
-    bool Emergency; // Stays on when work lights fail.
+    LampKind Kind;
+
+    bool IsEmergency() const { return Kind == LampKind::Emergency || Kind == LampKind::EmergencyFill; }
 };
 
 struct Edge

@@ -62,7 +62,7 @@ Use separate runs without screenshot capture. Select and record CPU, GPU, memory
 
 `-ZombProfile` records wall-clock game tick intervals, excluding pauses, with nearest-rank p50, p95 and p99, the largest process memory sample taken roughly once a second, and peak active walker count. The summary appears in the game log at death or at the cutoff. `Scripts/ue-mac.sh profile` is an editor-hosted diagnostic. Confirm presented frame times and memory peaks independently in the packaged build using [Unreal Insights](https://dev.epicgames.com/documentation/unreal-engine/unreal-insights-reference-in-unreal-engine-5) and a GPU profile.
 
-`Scripts/ue-mac.sh profile` warns when macOS Low Power Mode is on. All measurements below were on battery. Mains power remains untested.
+`Scripts/ue-mac.sh profile` warns when macOS Low Power Mode is on. The early sessions used battery power. The [cathedral lamp comparison](#cathedral-lamp-cost) used mains power.
 
 ### The first 6.5 FPS sample
 
@@ -81,7 +81,7 @@ Each row is a mean over the same camera path through the nave, aisle and gallery
 | Lamp radius halved, 2880 × 1620 | 56 ms |
 | HUD, FXAA, post processing, Nanite or translucency volume off | Within the noise |
 
-Removing all 21 lamps saved the most GPU time among the tested scene changes. Turning them down changes the look, so they are unchanged. Ambient occlusion supplies the contact shading that unshadowed lamps lack. Turning it off changed 62% to 73% of the pixels in four matched views, so it also stays.
+Removing all 21 lamps saved the most GPU time among the tested scene changes. That pass left them unchanged because turning them down changed the look. Ambient occlusion supplies the contact shading that unshadowed lamps lack. Turning it off changed 62% to 73% of the pixels in four matched views, so it also stays.
 
 All these logs identify `UnrealEditor` with `-game`, including the additional passes previously labelled packaged. They cannot establish editor overhead or predict performance on mains.
 
@@ -142,3 +142,50 @@ Two additional packaged sweeps from 65% toward 35% reset to 100% between steps. 
 | Editor window | 68 to 69 | 0 | 1338 | 92.7 | 9.2 |
 
 The provisional goal is p95 at or below 16.67 ms on every pass. Investigate game-thread work above 8 ms and GPU work above 15 ms separately. Full-siege acceptance still requires the [later waves and worst-case repeats](technical.md#performance-contract).
+
+### Cathedral lamp cost
+
+The Mac switched to AC before the lamp tests. All timed lamp launches used AC with Low Power Mode off, an Apple M3 with 16 GB, UE 5.9.0 Development (CL 61469031) and the mounted Mac pak. Output was 2880 × 1864 offscreen with the project at 100% screen percentage unless stated. Compare within this session. The earlier battery result used different power and cooling conditions.
+
+The scene contains ten warm work lamps and eleven cool emergency lamps, including the two outside the doors. All are movable point lights with shadows off. In one diagnostic launch, an 8 s warm-up preceded five 6 s passes of the same route with 1.5 s to settle before each. GPU times weight half-second path bins equally.
+
+| Lamps | Mean GPU ms | FPS | Frame p95 ms |
+| --- | ---: | ---: | ---: |
+| Both groups | 40.4 | 24.91 | 49.05 |
+| Work only | 32.2 | 30.94 | 39.44 |
+| All off | 15.3 | 64.33 | 17.77 |
+| Emergency only | 24.0 | 41.63 | 29.63 |
+| Both again | 40.4 | 25.06 | 50.87 |
+
+The work group added 16.9 ms over the unlit floor and the emergency group added 8.7 ms in isolation. Even with both disabled the slowest 5% of frames missed the 60 FPS budget.
+
+A uniform 700 cm radius for work lights left the upper vault black. A 420 cm powered range for interior emergency lanterns left a dark band across the gallery. The selected settings keep all 21 sources, their colours, positions and shadow flags. Four pendants reach 870 cm, the other six warm lamps reach 760 cm and seven interior lanterns reach 510 cm while powered. Both stair lanterns and both exterior lights retain their full 760 cm. On power failure all eleven cool lamps have the original 760 cm radius, exponent 2 and intensity 1.35.
+
+The temporary driver set the original and proposed component values in the same packaged executable. Each fresh launch warmed for 5 s then followed the west door, nave, aisle and gallery path twice, with 1.5 s settling and 9 s measured per pass. A uses the original 980 cm work lights and 760 cm emergency lights, both with exponent 2. B uses the revised settings. The order was AB, BA, AB with at least 25 s cooling between launches. The drill stayed in preparation with work lights on. FPS is frame count divided by elapsed frame time. Percentiles use nearest rank.
+
+| Launch | FPS A / B | Mean frame ms A / B | Frame p50 ms A / B | Frame p95 ms A / B |
+| --- | --- | --- | --- | --- |
+| 1 | 28.11 / 33.00 | 35.57 / 30.30 | 37.32 / 30.74 | 42.30 / 33.83 |
+| 2 | 28.78 / 33.02 | 34.74 / 30.29 | 36.71 / 30.56 | 40.62 / 34.22 |
+| 3 | 28.75 / 33.27 | 34.79 / 30.06 | 36.37 / 30.27 | 41.00 / 33.88 |
+| Median | 28.75 / 33.02 | 34.79 / 30.29 | 36.71 / 30.56 | 41.00 / 33.88 |
+
+The three paired gains were 17.4%, 14.7% and 15.7%. Median FPS rose 14.9% (28.11 to 28.78 before, 33.00 to 33.27 after). Across all frames p95 fell from 41.30 to 33.93 ms. Charge was 95% to 96%, thermal pressure was 0 to 1 and the median GPU clock was 1338 MHz for every pass. These short runs exclude combat, display presentation and future wet materials.
+
+With the same output size, **60%** screen percentage reached 83.06 FPS and 14.23 ms frame p95 with B. A separate **55%** baseline check reached 76.31 FPS and 16.41 ms p95. Each used one fresh launch, a single scale change, 4 s warm-up and an 8 s measured pass after settling. Both cleared 60 FPS. Higher scales may also pass. The project still defaults to 100%.
+
+Three exploratory launches with other lamp settings hit the [scene culling assertion](https://github.com/JonathanZheng/Zomb/issues/29) at fixed 100% scale. One further launch exited abnormally after changing to 60%. Their incomplete timings are excluded. The trigger remains unknown.
+
+At full power, 101 pairs of attenuation spheres intersected, down from 136. Work/work, work/emergency and emergency/emergency counts changed from 37/72/27 to 32/54/15. On a 25 cm grid at Z = 160 cm across X = 0 to 2400 and Y = -450 to 950, mean coverage fell from 6.09 lamps to 3.81 and the peak from ten to seven. These are geometric counts without occlusion.
+
+All 16 pairs of full-resolution captures were inspected, with three stationary walkers and the preparation HUD. The west gallery rail and the backs of the hanging fixtures are darker. The nave floor shows more distinct pools. Warm light still picks out the breaker and boards, both stair landings remain visible, and the nave silhouette stands out in the outage. The unpowered breaker face and aisle walker remain dim. Mean absolute luma change was under one level out of 255 in each outage pair.
+
+| Camera | Eye in cm | Yaw, pitch in degrees |
+| --- | --- | --- |
+| West doors | 225, 0, 160 | 180, 0 |
+| Nave | 273.75, 0, 163 | 0, 0 |
+| Aisle toward breaker | 345, 730, 160 | 0, 0 |
+| Breaker | 2040, 740, 160 | 0, 0 |
+| Gallery across nave | 1797.6, 660, 663 | 215, -15 |
+| Stair A / B | 138 / 2262, 380, 160 | 180 / 0, 15 |
+| Repair | 128, -30, 160 | 180, -10 |

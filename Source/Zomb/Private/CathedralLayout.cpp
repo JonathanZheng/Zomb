@@ -56,12 +56,13 @@ struct CathedralBuilder
         Plan.Signs.push_back({{Wall.X + 5 * Facing, Wall.Y, Wall.Z}, Facing > 0 ? 0.0 : 180.0, Text, Height});
     }
 
-    void Sconce(Point Wall, double Facing, bool Emergency)
+    void Sconce(Point Wall, double Facing, LampKind Kind)
     {
         Detail(Surface::Iron, {Wall.X + 4 * Facing, Wall.Y, Wall.Z}, {8, 26, 42});
-        Detail(Emergency ? Surface::Lantern : Surface::Trim,
+        const Lamp Light{{Wall.X + 44 * Facing, Wall.Y, Wall.Z}, Kind};
+        Detail(Light.IsEmergency() ? Surface::Lantern : Surface::Trim,
                {Wall.X + 12 * Facing, Wall.Y, Wall.Z}, {16, 18, 32});
-        Plan.Lamps.push_back({{Wall.X + 44 * Facing, Wall.Y, Wall.Z}, Emergency});
+        Plan.Lamps.push_back(Light);
     }
 
     void Flight(double StartX, double Direction, double Y, double Z, Surface Accent)
@@ -113,7 +114,7 @@ struct CathedralBuilder
         Detail(Accent, {StripeX, 520, Turn + 90}, {4, 520, 10});
         Plaque({FarX, LowerY, 435}, Inward, 210, 26, Accent, West ? "<  LOFT" : "CHOIR  >");
         Plaque({FarX, UpperY, 435}, Inward, 210, 26, Accent, West ? "NAVE  >" : "<  NAVE");
-        Sconce({FarX, 520, 376}, Inward, true);
+        Sconce({FarX, 520, 376}, Inward, LampKind::Emergency);
     }
 
     void Approach(double DoorX, double Inward)
@@ -167,9 +168,9 @@ struct CathedralBuilder
         Plaque({X, LowerY, 340}, Inward, 254, 25, Accent, West ? "A   ORGAN LOFT" : "B   CHOIR");
         Plaque({X, UpperY, 840}, Inward, 254, 26, Accent, West ? "A   WEST DOORS" : "B   BREAKER");
         Plaque({X, 826, 680}, Inward, 56, 42, Accent, West ? "A" : "B");
-        Sconce({X, -355, 220}, Inward, false);
-        Sconce({X, 208, 86}, Inward, true);
-        Sconce({X, 837, 598}, Inward, true);
+        Sconce({X, -355, 220}, Inward, LampKind::Work);
+        Sconce({X, 208, 86}, Inward, LampKind::EmergencyFill);
+        Sconce({X, 837, 598}, Inward, LampKind::EmergencyFill);
         if (West)
             Plaque({X, -257, 130}, Inward, 160, 25, Surface::Supply, "PLANKS");
 
@@ -192,7 +193,7 @@ struct CathedralBuilder
         const double X = West ? 0 : Length;
         const double Y = Anchor.Y;
         Plaque({X, Y, 245}, Inward, 268, 33, Surface::Supply, West ? "VESTRY" : "BREAKER");
-        Sconce({X, 571, 190}, Inward, false);
+        Sconce({X, 571, 190}, Inward, LampKind::Work);
         Detail(Surface::Iron, {X + Inward * 4, Y, 150}, {8, 158, 94});
         const double Face = X + Inward * 12;
         if (West)
@@ -244,7 +245,7 @@ struct CathedralBuilder
             Detail(Surface::Iron, {X, 0, 900}, {5, 5, 820});
             Detail(Surface::Iron, {X, 0, 490}, {72, 72, 14});
             Detail(Surface::Marker, {X, 0, 458}, {36, 36, 50});
-            Plan.Lamps.push_back({{X, 0, 394}, false});
+            Plan.Lamps.push_back({{X, 0, 394}, LampKind::NavePendant});
 
             for (double Offset : {-90.0, 90.0})
             {
@@ -293,7 +294,7 @@ struct CathedralBuilder
         }
         Detail(Surface::Iron, {1200, 957, 180}, {490, 6, 64});
         Plan.Signs.push_back({{1200, 952, 180}, -90, "< B    SOUTH AISLE    A >", 31});
-        Plan.Lamps.push_back({{1200, 365, 110}, true});
+        Plan.Lamps.push_back({{1200, 365, 110}, LampKind::EmergencyFill});
         Detail(Surface::Lantern, {1200, 415, 110}, {26, 20, 42});
 
         // Separate emergency sources in the aisle and the gallery keep both
@@ -303,10 +304,10 @@ struct CathedralBuilder
             const double Ceiling = Z == 0 ? 460 : 900;
             Detail(Surface::Iron, {1200, 740, Ceiling - 5}, {72, 36, 10});
             Detail(Surface::Marker, {1200, 740, Ceiling - 16}, {64, 26, 12});
-            Plan.Lamps.push_back({{1200, 740, Ceiling - 92}, false});
+            Plan.Lamps.push_back({{1200, 740, Ceiling - 92}, LampKind::Work});
             Detail(Surface::Iron, {1200, 955, Z + 96}, {26, 10, 42});
             Detail(Surface::Lantern, {1200, 942, Z + 96}, {18, 16, 32});
-            Plan.Lamps.push_back({{1200, 910, Z + 96}, true});
+            Plan.Lamps.push_back({{1200, 910, Z + 96}, LampKind::EmergencyFill});
         }
     }
 

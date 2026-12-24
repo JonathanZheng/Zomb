@@ -41,7 +41,7 @@ public:
 
 private:
     void BuildDoor(FVector Base, bool bWest);
-    void AddLamp(FVector Center, bool bEmergency);
+    void AddLamp(const Zomb::Lamp& Lamp);
 
     UPROPERTY()
     TObjectPtr<UStaticMesh> Cube;
@@ -51,6 +51,8 @@ private:
     TMap<FColor, TObjectPtr<UMaterialInstanceDynamic>> Materials;
     UPROPERTY()
     TArray<TObjectPtr<UPointLightComponent>> WorkLights;
+    UPROPERTY()
+    TArray<TObjectPtr<UPointLightComponent>> EmergencyFill;
     UPROPERTY()
     TArray<TObjectPtr<UStaticMeshComponent>> Planks;
     UPROPERTY()

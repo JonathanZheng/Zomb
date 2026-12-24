@@ -24,6 +24,14 @@ Matching A and B are enclosed west and east stairs. The gallery overlooks the ce
 
 The west stair offers a short retreat from the doors. The east stair gives a longer flanking route past the breaker. A carried plank prevents sprinting and two-handed attacks. Drop it to flee and it stays there. Retreat leaves the abandoned entrance exposed to continued attacks. A breached opening stays open until rebuilt by hand.
 
+## First greybox encounter
+
+Start with a walkable test of the [two routes](#two-ways-back). Following the playable experiments in [Building Afterlight with Astra](https://developers.openai.com/blog/building-afterlight-with-astra), settle the space by moving through it. Keep walls plain, use labelled blocks for supplies and model enemies as distinct silhouettes with attack tells. Use the intended camera, capsule, collision and weapon reach. Try a 24 m nave, 5 m rise and 2.4 m clear stairs. Mark metre intervals to diagnose cramped turns or misleading distances.
+
+Run a fixed wave one drill. Spawn at the west doors facing two intact boards. Release two walkers at each third of the assault. Let the first pair break through, shoot one with the pistol and retreat up A with the other pursuing. Cross the gallery, descend B, collect a breaker plank and return along the south aisle. Drop the plank, clear the threshold with the axe or pistol and fit a board. Replay with work lights off as a diagnostic override. Normal wave one keeps power.
+
+Advance only if both routes work in both directions for player and pursuers without snagging, hits agree with visible reach, and four of five unfamiliar testers can identify the breach, escape pursuit and return to repair before the bell without coaching in each lighting state. Record deaths, wrong turns, blocked capsules and missed cues. Change one cause and repeat failed runs. Keep the accepted run as a baseline. Replace one placeholder at a time, starting with a west door board, through the [golden pass](art.md#golden-pass) and [import checks](technical.md#surface-and-light-validation). Revert any swap that breaks the drill.
+
 ## What a defense costs
 
 Start with 100 health, an axe, a loaded 12-round pistol, 24 spare rounds, two staged planks and two trap kits. Each single-use cache contains 12 rounds, four shells, two planks and a dressing worth 30 health, capped at 100. The shotgun starts with four shells. Enemies drop no loot. There is no passive healing or resupply between waves. Carry one plank at a time. The two starting spares sit beside the west doors. Opening a cache places both spare planks beside it, even if you already carry one. Each stays there across waves until picked up individually.

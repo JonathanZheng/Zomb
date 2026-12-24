@@ -1,0 +1,45 @@
+# Zomb | Technical Design Document
+
+[Game design](game.md) · [Art direction](art.md)
+
+**Status.** Proposed architecture for the solo, two-floor siege. No engine version, hardware baseline or performance result has been validated. Preserve persistent breaches and readable combat across rendering tiers. Keep simulation independent of visual effects.
+
+## One authoritative run
+
+Use Unreal Engine 5 C++ for state transitions, damage, inventory and automated tests. Expose tuning through data assets and use Blueprints for encounters, interaction prompts, lighting, animation and effects. Keep both floors resident in one map. Avoid streaming boundaries across stair fights.
+
+* A run director owns the seeded spawn queue, five assault clocks, four lulls and terminal state. Queue blocked arrivals outside the grilles. Never spawn inside a defended room. Process damage before the dawn check and emit the result once. Pause freezes simulation. Restart rebuilds the run from defaults.
+* A character component validates stamina, weapon state and inventory. Trace pistol and pellet hits from the aim point with a muzzle obstruction check. Sweep the axe only during its active window and deduplicate actors per swing. Commit each shell individually so interruption preserves loaded rounds.
+* Give each entrance, cache, dropped plank and trap a stable identifier. A repair reserves one plank and rechecks health, distance and occupancy on completion. Cancel on damage or departure and release the reservation. Commit stock and board state together. Cache claims are single-use. Preserve all changes across bells.
+* One power state broadcasts to lamps, captions and plates. Reevaluate occupied plates on restoration and consume a triggered kit exactly once. Snares ignore power. Log wave, entrance, route, interactions and outcome locally with an anonymous run seed for replay diagnostics.
+
+## Making an opening traversable
+
+Bake the [Unreal navigation mesh](https://dev.epicgames.com/documentation/en-us/unreal-engine/navigation-system-in-unreal-engine) over both stair routes and open thresholds. Represent closed thresholds with disabled navigation links across deliberate mesh gaps and simple blocking collision. Keep spawn-side attack slots reachable. Score paths by travel cost plus estimated board break effort. A controller targets a slot when blocked, attacks in reach and switches to pursuit on breach. Reserve slots to prevent crowd overlap. Replan on target loss, link changes or stalled progress.
+
+At the last board hit, disable the blocker, enable the link and notify waiting agents in one state transition. Cosmetic splinters never affect navigation. Reverse only at a clear threshold when the first board returns. Test the largest capsule on both stairs, including opposing traffic. If queues stall, widen the landing or stagger slot release before increasing path query frequency.
+
+## Performance contract
+
+Provisional target of 60 FPS on a desktop at native 1080p gives 16.67 ms per frame. Nominate a reference CPU, GPU, memory and driver before accepting results. Record engine revision, build, preset and resolution. Run three warmed packaged Development passes with the same seed through wave five, gallery pan, simultaneous breaches and power restoration. Capture Unreal Insights traces and GPU profiles. Report median, p95 and p99 frame times, peak memory and live enemy counts. Aim for p95 at or below 16.67 ms in every pass. Investigate game thread spikes above 8 ms and GPU work above 15 ms separately because work overlaps.
+
+Check [Epic's Mac requirements](https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine) against the selected release, macOS, Xcode and chip. Avoid reliance on hardware ray tracing. Treat Nanite and virtual shadow maps as conditional on device and release support. Maintain conventional mesh LODs, baked ambient light, switchable direct lamps and limited dynamic shadows. Test Metal shader compilation and memory pressure on Mac separately. If shadows dominate, reduce shadowed lamp overlap and repeat the [visual gates](art.md#comparison-protocol). Mac editor timings cannot certify desktop play.
+
+## Original asset pipeline
+
+Prefer manual Blender authoring for the first modular bay. The optional [Blender Skills collection](https://github.com/arjun988/blender-skills) offers Codex guidance for blockout, topology, UVs and export. Review individual instructions at a pinned revision and trial one repeated arch against a manual control. Compare cleanup effort, scale and reimport consistency before adoption.
+
+[BlenderMCP](https://github.com/ahujasid/blender-mcp) is a separate execution bridge. Treat Python execution as local code execution with the artist's permissions. Keep it disabled by default. For an approved trial, inspect and pin server and add-on sources, isolate a disposable scene with restricted filesystem access, verify loopback-only binding, block external services and telemetry, review commands before execution and stop the bridge afterward. Loopback alone cannot protect against other local clients. Reject a trial if isolation cannot be verified. Manual export remains available.
+
+1. Model an original bay and one breakable board. Apply transforms, set snapping pivots, author UVs, collision hulls and LODs. Check normals and texture density.
+2. Follow [Epic's FBX pipeline](https://dev.epicgames.com/documentation/en-us/unreal-engine/fbx-content-pipeline). Validate a one metre cube imports as 100 Unreal units, then check axis orientation, material slots, collision, seams and reimport. For characters verify skeleton scale, root motion and weapon sockets.
+3. Record authorship, provenance, license evidence and redistribution rights for every source and dependency. Reject unknown rights and third-party asset packs. Review tooling licenses separately. Strip identifying metadata before publication.
+4. Plan [Git LFS](https://git-lfs.com/) tracking for binary Unreal maps and assets, Blender sources, FBX and large textures before first asset commit. Keep code and configuration in ordinary Git. Exclude generated caches. Verify fresh checkout, LFS object retrieval and package loading.
+
+## Milestones and exit tests
+
+| Gate | Evidence required | Main risk and response |
+| --- | --- | --- |
+| Traversal blockout | Functional tests route all three enemy sizes through both stairs, breach and rebuild each entrance ten times, and reject occupied repairs | Stale paths. Trace link changes and slot ownership. |
+| Complete siege | Unit tests cover interrupted reloads, cache double claims, plate restoration, simultaneous death and dawn, and clean restart. Replay all five waves with fixed seeds. | Resource dead ends. Compare remaining rounds and recovery routes with [playtest goals](game.md#playtest-gates). |
+| Visual and performance validation | Pass asset round trip, Mac smoke test, desktop captures, muted playtest and reel comparison | Poor visibility or frame spikes. Retest lighting tiers using identical shots. Keep reference approval pending until footage can be evaluated. |

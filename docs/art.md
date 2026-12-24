@@ -1,0 +1,32 @@
+# Zomb | Art Direction Document
+
+[Game design](game.md) · [Technical design](technical.md)
+
+**Required quality floor.** Match or exceed the photographic credibility of the [reference reel](https://www.instagram.com/reel/DhBUk_eAlGP/) in playable first person views. **Footage comparison pending.** Access was unavailable. No visual attributes or passing results are inferred from the link. Use only original assets, compositions and animation. The following look and acceptance tests are proposed.
+
+## Read the building in darkness
+
+Repeat pointed arches and rib vaults along the nave to frame the far gate. Give the west stair a heavy oak organ case and the east stair a pierced stone screen. Preserve negative space around each landing so a runner reads against a wall before entering the aisle. Keep the gallery sightline open between piers.
+
+Cool light from high lancets grazes limestone. Warm work lamps pick out repair sockets and the breaker. On failure, low emergency lanterns catch stair nosings and cast silhouettes across the approaches. Limit exposure adaptation so the outage stays visible. Let dawn reach the upper ribs first. Keep fog thin enough to see a raised arm across the nave.
+
+Use measured stone courses, lime mortar recessed at joints and worn stair centers. Confine damp specular reflections to leaks and tracked water. Show grain along the boards, bright torn fibers at breaks and dull iron around old nail holes. Vary roughness with contact and moisture. Check scale against hands and door hardware under neutral light before grading.
+
+## Contact and consequence
+
+Keep sights clear of sleeves and preserve the lower center for approaching hands. Seat the supporting palm under the pump, extract a spent shell on the rear stroke and settle the muzzle before control returns. Test wide and narrow fields of view against walls. Reduced motion removes camera bob while preserving weapon recovery.
+
+Walkers transfer weight unevenly. Runners plant before changing direction. A brute leans into a board and follows through when it breaks. Match foot plants to stair treads and align impact poses with damage events. Wood splits at contact, masonry sheds grit and cloth tears over localized wounds. Keep blood gravity-directed and off the aiming point. A reduced gore option retains recoil, torn clothing and posture cues.
+
+## Comparison protocol
+
+When accessible, inspect the reel in motion and log representative frame positions, crop, compression and comparable features. Compare side by side at matched display size and aspect ratio without stretching. Mark absent features unscored. Keep footage out of the repository. Capture these original shots in a packaged build at native 1920 by 1080, 90 degree horizontal field of view, gameplay exposure and normal speed. Record build, hardware, preset and camera transforms for repeats.
+
+| In-engine shot | Inspect against footage | Proposed internal gate |
+| --- | --- | --- |
+| West doors toward breaker, power on then off | Shadow detail, depth and exposure recovery | Four of five viewers locate the east stair within two seconds in both states |
+| Gallery pan across nave during a runner dash | Motion stability, silhouette and parallax | Four of five identify the runner before it reaches cover |
+| One metre from a brute breaking oak, then reload | Surface response, weight and hand contact | Review ten repetitions with no visible floating grip or premature fracture |
+| East stair climb into dawn | Indirect light, edge shimmer and foot contact | No planted foot slides over 3 cm across ten steps |
+
+Have three reviewers independently score each comparable feature as below, equal or above the reel. Require at least two equal or better votes per feature and all internal gates. Missing footage or no comparable views leaves the quality decision open. Recheck failures with identical camera paths and the [desktop performance capture](technical.md#performance-contract).

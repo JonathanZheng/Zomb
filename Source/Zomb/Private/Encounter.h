@@ -1,0 +1,113 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+
+namespace Zomb
+{
+enum class Outcome { Running, Passed, Failed, Dead };
+enum class Weapon { Pistol, Axe };
+enum class Cache { Breaker, Vestry };
+enum class Hit { Miss, Body, Head };
+enum class PlankState { Stored, Staged, Carried, Dropped, Reserved, Used };
+
+struct Conditions
+{
+    bool RepairHeld = false;
+    bool InReach = false;
+    bool Clear = false;
+    bool Sprinting = false; // A sprint request. Carrying forces rest instead.
+};
+
+// Array indices are permanent IDs. Spawned stays true after death.
+// All timestamps are absolute microseconds from the start of the drill.
+struct Walker
+{
+    int Health = 0;
+    bool Spawned = false;
+    int LastDamage = 0;
+    std::int64_t LastHitUs = -1;
+    std::int64_t StaggerUntilUs = 0; // Hit reaction blocks attacks for 200 ms.
+    std::int64_t NextAttackUs = 0;
+};
+
+struct EncounterState
+{
+    Outcome Result = Outcome::Running;
+    std::int64_t ElapsedUs = 0;
+    std::array<Walker, 6> Walkers{};
+    std::array<int, 2> Boards{60, 60}; // Outer first. Rebuild the inner board first.
+    int Health = 100;
+    std::int64_t LastDamageUs = -1;
+    Weapon Equipped = Weapon::Pistol;
+    int Loaded = 12;
+    int Reserve = 24;
+    std::int64_t NextAttackUs = 0;
+    std::int64_t ReloadUntilUs = 0; // Zero outside a reload.
+
+    // IDs 0–1 west, 2–3 breaker, 4–5 vestry. The caller tracks world positions.
+    std::array<PlankState, 6> Planks{PlankState::Staged, PlankState::Staged};
+    int CarriedPlank = -1; // Still carried while reserved. -1 means empty hands.
+    std::int64_t RepairUs = 0; // Elapsed uninterrupted work on the current board.
+    std::int64_t FirstRepairUs = -1; // First completion, retained even if breached again.
+};
+
+class Encounter
+{
+public:
+    static constexpr std::int64_t AssaultUs = 90'000'000;
+    static constexpr std::int64_t CutoffUs = 115'000'000;
+    static constexpr std::int64_t RepairDurationUs = 3'000'000;
+    static constexpr std::int64_t PistolCooldownUs = 250'000;
+    static constexpr std::int64_t AxeCooldownUs = 800'000;
+    static constexpr std::int64_t ReloadDurationUs = 1'500'000;
+    static constexpr std::int64_t WalkerCooldownUs = 1'000'000;
+
+    Encounter();
+    const EncounterState& State() const { return Run; }
+    void Restart();
+
+    // Input holds for the entire interval, including its endpoint. Split at changes,
+    // applying damage before advancing through a simultaneous repair or cutoff.
+    // Zero time can reserve or cancel work. Negative time is ignored. Scoring at
+    // 115 s includes repairs completed on that tick. Terminal states freeze.
+    void Advance(std::int64_t DeltaUs, Conditions Input = {});
+    bool Breached() const;
+    double Stamina() const; // 0–100, tracked internally as integer sprint time.
+    bool CanSprint() const;
+
+    // The caller resolves reach, occlusion and a single target at impact.
+    // True means an action was accepted. A miss still spends ammo or stamina.
+    // Switching weapons or starting a repair interrupts reload without spending
+    // rounds. Release a repair before firing. Player attacks share a cooldown.
+    bool Equip(Weapon Choice);
+    bool FirePistol(int WalkerId, Hit Contact); // Use -1 for a miss.
+    bool Reload(); // Starts a timed magazine reload.
+    bool SwingAxe(int WalkerId); // -1 for a miss. Requires empty hands.
+    bool CanWalkerAttack(int WalkerId) const;
+    // Damage to the remaining board or the player immediately releases the
+    // reserved plank. A rejected attack has no effect on work in progress.
+    bool AttackBoard(int WalkerId);
+    bool AttackPlayer(int WalkerId);
+    bool DamagePlayer(int Amount);
+
+    // A claim stages both planks and adds pistol ammo once, even while carrying.
+    // Only staged or dropped planks can be picked up. Drop cancels work.
+    bool Claim(Cache Which);
+    bool Claimed(Cache Which) const;
+    bool PickUp(int PlankId);
+    bool Drop();
+
+private:
+    static constexpr std::int64_t FullSprintUs = 5'000'000;
+    EncounterState Run;
+    std::int64_t SprintRemainingUs = FullSprintUs;
+
+    void AdvanceClock(std::int64_t DeltaUs, bool Sprinting);
+    bool LiveWalker(int WalkerId) const;
+    void HitWalker(int WalkerId, int Damage);
+    void CancelRepair();
+    bool RepairReserved() const;
+    bool CanRepair(Conditions Input) const;
+};
+}

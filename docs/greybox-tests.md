@@ -17,7 +17,8 @@ Apple M3, 16 GB unified memory, macOS 26.5.1, Xcode 26.6 (17F113), macOS SDK 26.
 | [Engine automation](../Source/Zomb/Private/ZombAutomation.cpp) | `Scripts/ue-mac.sh test` passed `Zomb.Greybox.World` and `Zomb.Greybox.Play` at a 60 FPS cap. The play test sends key and mouse events and waits for real frames. The clock advanced and froze during pause, mouse up raised the view, a walker damaged the board from its slot, the pair breached, entered and hit the defender, two axe swings landed at least 175 ms after the click, and the defender walked to a plank and fitted a board at 18.6 s. |
 | Test command | The play test failed on the earlier inverted mouse mapping, but the script still returned 0 because the Mac editor drops the requested exit code. The script now requires the engine's passing verdict line. With one assertion broken on purpose it returned 1. |
 | Native session | A separate Metal session is recorded in [PR 10](https://github.com/JonathanZheng/Zomb/pull/10). It covered the route up A and down B, combat, death, restart, captures and one short timing sample. |
-| Still pending | A full 115 s run in the engine, the reverse route, repeatable opposing traffic, physical mouse play, muted playtests, packaging and a complete profile. No runtime baseline has been accepted. |
+| Full drills | Two full 115 s runs in one offscreen 2880 × 1864 editor-hosted session used simulated key presses and mouse movement only. In the first, the pair broke the outer board, the defender shot them, took a plank and held **E** for 3 s. The board was fitted at 11.53 s and the run ended as passed at 115.000 s with 100 health. The second ended as a held entrance at 115.000 s with both boards and 100 health. Both result screens were inspected. |
+| Still pending | The reverse route, repeatable opposing traffic, physical mouse play, muted playtests and a profile on mains power. No runtime baseline has been accepted. |
 
 ## Play and collision
 
@@ -36,8 +37,8 @@ Use a packaged Development build on the display's highest supported native mode.
 
 | Measurement | Current status |
 | --- | --- |
-| Panel and game output | 2880 × 1864 panel reported. The game viewport matched it offscreen. Physical one-to-one display output is unverified. |
-| Scene render pixels | 2880 × 1864 before post processing in the editor-hosted game. Repeat in a packaged build. |
+| Panel and game output | 2880 × 1864 panel reported. The game viewport matched it offscreen. In the default borderless window, with the desktop scaled to 1710 × 1107 points, it was 3420 × 2146. That is 37% more pixels than the panel has, and macOS then shrinks the picture. Unreal ignored a 2880 × 1864 request in that window and chose 1920 × 1200 in exclusive fullscreen. Set the macOS display scaling to its default before a native test and check the logged HUD canvas. |
+| Scene render pixels | 2880 × 1864 before post processing in the editor-hosted game. The packaged build reported the same viewport. Its scene rectangle still needs a frame capture. |
 | Scaling | Primary 100%, secondary 1.0, dynamic resolution and temporal upsampling off in the same session. |
 | Saved image pixels | 2880 × 1864 in the inspected game captures. |
 | Other modes | 4K, 5K, 6K, 8K and higher modes untested. Include the exact panel mode where different. |
@@ -61,4 +62,27 @@ Use separate runs without screenshot capture. Select and record CPU, GPU, memory
 
 `-ZombProfile` records wall-clock game tick intervals, excluding pauses, with nearest-rank p50, p95 and p99, the largest process memory sample taken roughly once a second, and peak active walker count. The summary appears in the game log at death or at the cutoff. `Scripts/ue-mac.sh profile` is an editor-hosted diagnostic. Confirm presented frame times and memory peaks independently in the packaged build using [Unreal Insights](https://dev.epicgames.com/documentation/unreal-engine/unreal-insights-reference-in-unreal-engine-5) and a GPU profile.
 
-One 17 second editor-hosted sample under concurrent load had a p95 of 331.82 ms and missed the target. No packaged frame times, memory peaks or 60 FPS result are available. The provisional goal is p95 at or below 16.67 ms on every pass. Investigate game-thread work above 8 ms and GPU work above 15 ms separately. Full-siege acceptance still requires the [later waves and worst-case repeats](technical.md#performance-contract).
+`Scripts/ue-mac.sh profile` warns when macOS Low Power Mode is on. Every timing below was taken in that mode, so none of them shows what the Mac can do on mains power.
+
+### Why the first sample ran at 6.5 FPS
+
+The game is limited by the GPU, and Low Power Mode held the GPU at a median of 351 MHz over 622 busy seconds. Its top state is 1338 MHz. This Mac turns the mode on for battery power only. A comparison on mains power is still needed to confirm the size of the effect. Other apps drawing at the same time took the rate from about 10 FPS down to between 5 and 7. There was no swapping or thermal warning. An Insights trace showed the render thread waiting a median of 97 ms per frame for the GPU, against about 4 ms of game thread work.
+
+Each row is a mean over the same camera path through the nave, aisle and gallery at 100% screen percentage unless noted. Repeated baselines in one session differed by about 8% either way, so smaller differences are not evidence.
+
+| Case, in Low Power Mode | GPU time |
+| --- | --- |
+| Editor-hosted, 2880 × 1864, three runs | 99, 98 and 99 ms, about 10 FPS |
+| Packaged Development, 2880 × 1864, quietest of three runs | 94 ms |
+| Default window, 3420 × 2146, three runs | 156, 191 and 170 ms, 5 to 6.5 FPS |
+| 75% screen percentage | 57 ms |
+| 50% screen percentage | 27 ms |
+| All 21 lamps off, 2880 × 1620 | 31 ms, against 86 and 102 ms with them on |
+| Lamp radius halved, 2880 × 1620 | 56 ms |
+| HUD, FXAA, post processing, Nanite or translucency volume off | Within the noise |
+
+The lamps are the largest cost in the scene. Each one redraws most of the screen. Turning them down changes the look, so they are unchanged. Ambient occlusion supplies the contact shading that unshadowed lamps lack. Turning it off changed 62% to 73% of the pixels in four matched views, so it also stays.
+
+**Estimates, not measurements.** Scaling by clock speed alone suggests 40 to 55 FPS at 2880 × 1864 on mains power, before any slowdown from heat. Holding 60 FPS would then need roughly 75% to 90% screen percentage, and about 35% in Low Power Mode. That leaves no room at full resolution for realistic zombies, wet surfaces or richer lighting on this Mac. Repeat the runs on mains power before relying on these figures.
+
+The provisional goal is p95 at or below 16.67 ms on every pass. Investigate game-thread work above 8 ms and GPU work above 15 ms separately. Full-siege acceptance still requires the [later waves and worst-case repeats](technical.md#performance-contract).

@@ -39,7 +39,7 @@ Use native Blender tools and reviewed Blender Python for repeatable dimensions, 
 
 1. Model the board, then a modular bay after the board passes. Apply transforms, set snapping pivots, author UVs, collision hulls and LODs. Check normals and texture density.
 2. Follow [Epic's FBX pipeline](https://dev.epicgames.com/documentation/en-us/unreal-engine/fbx-content-pipeline). Validate a one metre cube imports as 100 Unreal units, then check axis orientation, material slots, collision, seams and reimport. For characters verify skeleton scale, root motion and weapon sockets.
-3. Record authorship, provenance, license evidence and redistribution rights for every source and dependency. Reject unknown rights. Use only free assets and apply both [source checks](art.md#golden-pass), game use and public redistribution, before adapting anything. Review tooling licenses separately. Strip identifying metadata before publication.
+3. Record authorship, provenance, license evidence and redistribution rights for every source and dependency. Reject unknown game use rights. Use only free assets under the [source checks](art.md#golden-pass). Verify game use rights before adapting anything, and public redistribution rights before committing any raw or derived file. Review tooling licenses separately. Strip identifying metadata before publication.
 4. Plan [Git LFS](https://git-lfs.com/) tracking for binary Unreal maps and assets, Blender sources, FBX and large textures before first asset commit. Keep code and configuration in ordinary Git. Exclude generated caches. Verify fresh checkout, LFS object retrieval and package loading.
 
 ## Surface and light validation
@@ -55,9 +55,13 @@ Wet surfaces must hold up with hardware ray tracing disabled. Use one of these u
 * **Baked fallback tier.** Use [reflection captures](https://dev.epicgames.com/documentation/en-us/unreal-engine/reflections-captures-in-unreal-engine) with screen space reflections. Baked captures cannot show moving objects and will be wrong after a power change. Trial runtime captures with `r.ReflectionCapture.Runtime` set to 1, which stops baked captures from rendering, so convert every capture the scene needs. Confirm they update when power changes and measure the cost. If they fail or cost too much, keep baked captures and lower their brightness during an outage.
 * **Dynamic light tier.** Use Lumen global illumination and reflections with software ray tracing. Unreal does not use reflection captures while Lumen global illumination is on. [Software tracing](https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-technical-details-in-unreal-engine#limitations-of-software-ray-tracing) does not include skinned zombies, so they appear only through screen traces.
 
-In both tiers, inspect zombie reflections that drop out at screen edges and behind other objects. Lumen reflections can also run over baked lightmaps. Consider that only if the fallback fails its visual gates. Keep rain, drips and ripples cosmetic, with no effect on simulation.
+In both tiers, skinned zombies reflect in wet floors only while the reflected part is visible on screen. Expect those reflections to drop out at screen edges and behind other objects, and inspect how noticeable that is.
 
-Measure water at native resolution on the reference hardware. Use the wet nave path at the wettest point of a full siege with the most living enemies. For each lighting tier, run the same seed and add one layer at a time:
+If this fails the visual gates on the baked tier, trial one [planar reflection](https://dev.epicgames.com/documentation/en-us/unreal-engine/planar-reflections-in-unreal-engine) over the main nave puddle. It can reflect objects that are off screen, but it renders the scene again and does not work alongside Lumen. Confirm that zombies appear in it, measure it as part of the reflection cost in step 2 below, and keep it only if the total stays inside the performance contract.
+
+Keep rain, drips and ripples cosmetic, with no effect on simulation.
+
+Measure water at native resolution on the reference hardware. Use one test state on the wet nave path: the moment in a full fixed-seed siege with the most living enemies, with wetness set to the highest level recorded in that siege. For each lighting tier, replay that state and add one layer at a time:
 
 1. Dry, with the tier's reflection method off.
 2. Dry, with reflections on.

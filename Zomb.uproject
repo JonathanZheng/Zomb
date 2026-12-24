@@ -1,0 +1,13 @@
+{
+    "FileVersion": 3,
+    "EngineAssociation": "5.9",
+    "Category": "Games",
+    "Description": "A first-person cathedral defence drill",
+    "Modules": [
+        {
+            "Name": "Zomb",
+            "Type": "Runtime",
+            "LoadingPhase": "Default"
+        }
+    ]
+}

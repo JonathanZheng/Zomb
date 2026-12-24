@@ -1,0 +1,50 @@
+#!/bin/sh
+# UE_ROOT is the installation folder containing Engine, not the Engine folder itself.
+set -eu
+cd "$(dirname "$0")/.."
+project="$PWD/Zomb.uproject"
+missing=0
+if [ -z "${UE_ROOT:-}" ] || [ ! -x "$UE_ROOT/Engine/Build/BatchFiles/Mac/Build.sh" ]; then
+    echo "Missing Unreal Engine 5.9 Mac build tools. Set UE_ROOT to the installation containing Engine/Build/BatchFiles/Mac/Build.sh." >&2
+    missing=1
+fi
+if [ -z "${UE_ROOT:-}" ] || [ ! -x "$UE_ROOT/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor" ]; then
+    echo "Missing UnrealEditor.app under UE_ROOT/Engine/Binaries/Mac." >&2
+    missing=1
+fi
+if ! xcodebuild -version || ! xcrun --sdk macosx --show-sdk-version || ! xcrun clang++ --version; then
+    echo "Select a complete Xcode installation with the macOS SDK and C++ compiler." >&2
+    missing=1
+fi
+if ! xcrun metal --version; then
+    echo "Xcode cannot run the Metal compiler. The Metal Toolchain is required." >&2
+    missing=1
+fi
+[ "$missing" = 0 ] || exit 1
+
+build="$UE_ROOT/Engine/Build/BatchFiles/Mac/Build.sh"
+editor="$UE_ROOT/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
+case "${1:-check}" in
+    check) ;;
+    build)
+        "$build" ZombEditor Mac Development -Project="$project" -WaitMutex
+        "$build" Zomb Mac Development -Project="$project" -WaitMutex
+        ;;
+    test)
+        # The Mac editor exits 0 even when a test fails, so trust its final verdict
+        # line instead. A crash leaves no verdict and counts as a failure. Uncapped
+        # NullRHI frames outrun the engine's 2000 fps floor and speed up the drill.
+        log=$(mktemp "${TMPDIR:-/tmp}/zomb-automation.XXXXXXXX")
+        trap 'rm -f "$log"' EXIT
+        "$editor" "$project" -game -unattended -nosound -nullrhi -stdout -FullStdOutLogOutput \
+            -ExecCmds="t.MaxFPS 60,Automation RunTests Zomb.Greybox; Quit" | tee "$log"
+        if ! grep -q 'TEST COMPLETE\. EXIT CODE: 0 ' "$log"; then
+            echo "Zomb.Greybox failed or did not finish." >&2
+            exit 1
+        fi
+        ;;
+    play) "$editor" "$project" -game -nosound -log ;;
+    profile) "$editor" "$project" -game -nosound -log -ZombProfile ;;
+    editor) "$editor" "$project" -nosound ;;
+    *) echo "Usage: $0 check|build|test|play|profile|editor" >&2; exit 2 ;;
+esac

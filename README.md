@@ -1,0 +1,45 @@
+# Zomb
+
+A first-person Unreal Engine 5.8 C++ greybox. Survive the first assault in a two-storey cathedral and replace a west door board by **115 seconds**, including the 25-second lull. The [playtest record](docs/greybox-tests.md) separates tested C++ rules from the pending Unreal build and play checks.
+
+## Launch on Mac
+
+Use a UE 5.8 installation with engine content, a matching full Xcode installation, the macOS SDK and a working Metal compiler. Check [Epic's Mac requirements](https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine) for the release. Set `UE_ROOT` in your shell to the installation directory containing `Engine`. The script only checks existing tools and runs the selected command.
+
+```sh
+Scripts/ue-mac.sh check
+Scripts/ue-mac.sh build
+Scripts/ue-mac.sh test
+Scripts/ue-mac.sh play
+```
+
+`build` requests the Development targets `ZombEditor` and `Zomb`. The client smoke test uses NullRHI. For interactive Play in Editor, use `Scripts/ue-mac.sh editor`, then press Play at the default player start. The engine's empty Entry map is expected before play. The game mode builds both floors together at startup using engine primitives, then places the player facing west. No project map, starter pack, audio or external assets are required.
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| Enter | Begin the assault |
+| WASD, mouse, left Shift | Walk, look, sprint |
+| Left click, 1, 2, R | Attack, select pistol, select axe, reload pistol |
+| E | Open the nearest cache or take one plank |
+| Hold E at the west opening | Fit a board in three uninterrupted seconds |
+| Q | Leave the carried plank at your feet |
+| P, T | Pause or resume, reset to the start screen |
+| L, H, K | Toggle diagnostic work lights, change HUD size, request a viewport capture |
+
+A pair of walkers arrives at 0, 30 and 60 seconds. Let the first pair break in. Shoot one, retreat up the **A** stair beside the doors, cross the organ loft and gallery, then descend **B** toward the breaker. Open the cache, pick up one of the two staged planks and return through the south aisle.
+
+Drop the plank to use the axe or sprint. Recover it and hold E at a clear west threshold. Release, damage, obstruction or leaving range cancels work and preserves the plank. A successful repair counts even if that board breaks again. Stay alive through the cutoff.
+
+## Run without the engine
+
+The geometry, routes, combat, inventory and repair rules use standard C++20. Run these from the project root with a Clang-compatible compiler. Override `CXX` as needed. The tests build in a temporary directory and also run with assertions disabled.
+
+```sh
+Tests/run.sh
+Tests/run.sh -O2 -DNDEBUG
+Tests/run.sh -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
+```
+
+The [game](docs/game.md), [technical](docs/technical.md) and [art](docs/art.md) plans describe the larger siege. This drill stops before wave two. The side gate stays defended, the shotgun and rack are landmarks, and caches stage two planks and grant pistol ammunition. Finished assets, later threats, traps and power restoration remain outside the drill.

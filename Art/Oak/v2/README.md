@@ -14,9 +14,11 @@ The right nail started a narrow level load split through the thickness at midhei
 
 ## Review limits
 
+The owner accepted the finer end split, thinner edge, slight reverse landmark drift and wet exposure difference for this proposal. The views read as one believable plank. Use the 5 cm design thickness and master landmarks for modelling.
+
 * V1 retired after review. Estimated depths were 27 cm left and at least 21 cm, possibly 40 cm, right. Only the left rotation showed a top crack. The right split sloped to 68% down at the back. Holes read as 4.2 cm and face heights differed by 3%.
 * V2 has a thin profile in both rotations. The narrow faces and end cuts read closer to 3.5 to 4 cm by image ratio. Front and back span about 326 and 328 pixels vertically. The mirrored back knot and split-side exit drift by about 9 and 14 pixels along the length. Keep the master positions. The chip is shallower on top and fine grain varies between shots.
-* The split now meets near midheight on both faces and runs level across the cut. Its end view line is finer (about 4 of 1500 pixels high) than the front mouth (about 4 of 326). Match the master opening before freeze. Close views are generated material studies with independent magnification.
+* The split now meets near midheight on both faces and runs level across the cut. Its end view line is finer (about 4 of 1500 pixels high) than the front mouth (about 4 of 326). Use the front opening as the guide. Close views are generated material studies with independent magnification.
 * Check [wet](wet.png) after dry and grazing light. Rain through the west door darkens porous oak and lowers roughness while preserving relief. No pooling or metallic change. Of three attempts the closest upper grey strip (first 160 rows) averaged 128 versus 124 dry in 8-bit sRGB. The difference is about 0.11 stop. Exposure is approximate. Do not infer shader values from this pair.
 
 ## Retained prompts

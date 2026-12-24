@@ -9,17 +9,17 @@
 | Role | Recommended | Public fallback | Price | Recommended files in public Git? | Meets the close-up bar as published? |
 | --- | --- | --- | --- | --- | --- |
 | First-person hands | [Arm, by Just8](https://sketchfab.com/3d-models/arm-76c7f128c3fd427ca939c3050ae95e26) | [Blender Studio Human Base Meshes](https://www.blender.org/download/demo-files/), realistic hand | Free | Yes, with attribution | Surface yes. It is one unrigged arm in one pose. |
-| Walker | [Zombie Male AAB, by Studio New Punch](https://www.fab.com/listings/0512f98f-93d6-49ca-96fa-c460869e4d9c), **pending the owner's decision** | [MPFB](https://extensions.blender.org/add-ons/mpfb/) body and rig on CC0 core assets, with sculpted decay and original heads | Free | **No** | Not proven. Closest of the human zombies reviewed. |
-| Runner | Zombie Male AAB with a different head and outfit, **pending the owner's decision** | The same MPFB base, kept lean | Free | **No** | Not proven, as above |
-| Brute | [Flesh Mutant Monster, by Andrey Ryzhko](https://www.fab.com/listings/ba4ed654-be68-4171-acd0-531eacc82abc), **pending the owner's decision** | The same MPFB base, made heavy and then resculpted | Free | **No** | Not proven. It is an eyeless creature, not a human infected. |
+| Walker | [Zombie Male AAB, by Studio New Punch](https://www.fab.com/listings/0512f98f-93d6-49ca-96fa-c460869e4d9c), **approved by the owner** | [MPFB](https://extensions.blender.org/add-ons/mpfb/) body and rig on CC0 core assets, with sculpted decay and original heads | Free | **No** | Not proven. Closest of the human zombies reviewed. |
+| Runner | Zombie Male AAB with a different head and outfit, **approved by the owner** | The same MPFB base, kept lean | Free | **No** | Not proven, as above |
+| Brute | [Flesh Mutant Monster, by Andrey Ryzhko](https://www.fab.com/listings/ba4ed654-be68-4171-acd0-531eacc82abc), **approved by the owner** | The same MPFB base, made heavy and then resculpted | Free | **No** | Not proven. It is an eyeless creature, not a human infected. |
 
 **Plain answer on realism.** The hand scan is good enough to build on. The two Fab models look clearly better than the free CC BY zombies reviewed, but only previews were seen. They still need the [work below](#making-the-free-bases-good-enough) and must pass the [golden pass](art.md#golden-pass). The MPFB fallback wins on rights and a shared rig, not on finished looks.
 
 **Owner decisions**
 
-1. **Restricted files.** Accept Fab models whose raw and derived files can never enter this public repository. If not, use the MPFB fallback for all three zombie roles.
-2. **Agent handling. Open.** Both listings are marked NoAI, and [art.md](art.md#golden-pass) keeps restricted sources out of external tools. Decide whether a cloud AI agent that reads their files or renders counts as one. Until then, no agent should open them. See [NoAI limits](#noai-limits).
-3. **Brute design.** Decide whether an eyeless monster with a giant maw suits the game. If the brute must read as a human infected, use the MPFB fallback.
+1. **Restricted files. Accepted.** Both Fab models are approved under the Fab Standard License: Zombie Male AAB for walkers and runners, and Flesh Mutant Monster for brutes. Their raw and derived files are never committed to public Git and will be kept in private storage and mounted at the ignored `Content/Restricted/` folder.
+2. **Agent handling.** Codex or Claude agents may import both models into Unreal, place and adjust them in the game, and review screenshots, renders and clips for quality. Both are marked NoAI, so never put their meshes, textures, previews or renders in an image generator or a training set. See [NoAI limits](#noai-limits).
+3. **Brute design. Accepted.** The brute is an eyeless creature with a giant maw.
 
 **Heads and variants.** [art.md](art.md#realism-at-arms-length) proposes eight walker, four runner and two brute variants. Each needs a different head and a different outfit or wound set, and a recolor does not count. That is 14 heads if none is shared.
 
@@ -84,7 +84,7 @@ Both Fab listings say "Allows usage with AI: No" and "Generated with AI: No". Th
 | Compare or review renders | Probably allowed, since nothing new is generated. Use only a service that does not train on its inputs. |
 | Generate new geometry or textures from the model | **Unresolved** |
 
-**Agent handling stays an open owner decision.** The table covers the license only. The project rule in [art.md](art.md#golden-pass) is stricter, and it also assigns modelling, import and review to Claude agents. If the owner bars agents from these files, people must do that work or the MPFB fallback applies. Ask the sellers or Epic if AI help is essential.
+**Owner decision.** Codex or Claude agents may import both models into Unreal, place and adjust them in the game, and review screenshots, renders and clips for quality. The table covers the license only. The [project rule](art.md#golden-pass) bars image generators and training sets and keeps raw and derived files out of public Git and all other external tools. Ask the sellers or Epic before relying on a use the table marks unresolved.
 
 ### Rights status by asset
 
@@ -118,7 +118,7 @@ These judgements come only from previews opened during this review. The arm, the
 
 ## Making the free bases good enough
 
-Do this one asset at a time, following the [golden pass](art.md#golden-pass). Measure texture density against the [technical rule](technical.md#surface-and-light-validation) before choosing final map sizes. For the Fab models, settle the [agent handling decision](#noai-limits) first and keep every working file in private storage.
+Do this one asset at a time, following the [golden pass](art.md#golden-pass). Measure texture density against the [technical rule](technical.md#surface-and-light-validation) before choosing final map sizes. For the Fab models, follow the [NoAI limits](#noai-limits) and keep every working file in private storage.
 
 **Hands**
 
@@ -131,7 +131,7 @@ Do this one asset at a time, following the [golden pass](art.md#golden-pass). Me
 **All zombies**
 
 1. Keep the rig and proportions where they deform cleanly. Test shoulders, elbows, wrists, neck and jaw through every attack before adding detail.
-2. Replace the eyes with separate eyeballs, a clear cornea and a thin tear line. Cloud and redden them.
+2. For walkers and runners, replace the eyes with separate eyeballs, a clear cornea and a thin tear line. Cloud and redden them.
 3. Model real teeth, gums and a tongue. Give saliva and blood their own roughness.
 4. Sculpt wounds with real depth. Separate dry skin, exposed flesh, fresh blood and dried blood by roughness, not only color.
 5. Rebake skin at 4096 or higher where the measured screen size needs it, with a tiling pore layer on top.
@@ -141,7 +141,7 @@ Do this one asset at a time, following the [golden pass](art.md#golden-pass). Me
 
 - **Walker.** Replace the orange eyes on Zombie Male AAB. Slack, uneven posture and full clothing. Model the cloth with thickness at torn edges.
 - **Runner.** Keep the build lean. Give it different heads, tighter torn clothing and exposed forearms so it reads in silhouette. Run and dash motion must be sourced or animated.
-- **Brute.** If the creature is accepted, replace the speckled blood with wounds that have depth, and make a second head and wound set. If the brute must be human, start from a heavy MPFB body and resculpt the neck, shoulders, back and forearms. Scaling alone will look like a large walker.
+- **Brute.** Replace the speckled blood with wounds that have depth, and make a second head and wound set.
 - **Extra heads.** Start each one from a CC0 head, such as the Blender Studio set. A head with no Fab geometry or texture in it can stay in public Git. One that reuses either cannot.
 - **MPFB fallback.** Sculpt the decay and wounds, and bake new skin. Expect this to be the largest job.
 
@@ -202,9 +202,9 @@ Keep CC BY files separate from restricted ones, so that rules against extraction
 
 ## Before the first import
 
-- [ ] Owner: accept or reject private-only Fab models for the zombie roles.
-- [ ] Owner: decide whether AI agents may handle the NoAI files or their renders.
-- [ ] Owner: decide whether an eyeless creature suits the brute.
+- [x] Owner: accept or reject private-only Fab models for the zombie roles. Accepted.
+- [x] Owner approved agent handling within the [NoAI limits](#noai-limits).
+- [x] Owner: decide whether an eyeless creature suits the brute. Accepted.
 - [ ] Set up the private storage, ignore rule and staging check before any Fab file is acquired.
 - [ ] Save each Fab listing's license, NoAI tag, price tier and date at acquisition. Section 16(l) applies the tag as it stood at the time of the transaction.
 - [ ] If the aidenstudios zombie is ever used beyond reference, ask the author to confirm the base mesh and texture sources and that CC BY covers all of them.

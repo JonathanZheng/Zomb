@@ -1,64 +1,54 @@
-# Order matters: project folders are re-included below the generic rules,
-# then the rules that apply everywhere are listed last.
+# Folder rules are anchored or very specific, so that asset and source folders
+# with ordinary names are never hidden.
 
-# Unreal generated folders, anchored so that asset and source folders
-# with the same names are kept
+# Unreal generated folders
 /Binaries/
 /DerivedDataCache/
 /Intermediate/
 /Saved/
-/Plugins/*/Binaries/
-/Plugins/*/Intermediate/
-
-# IDE project files
-*.xcsettings
-*.xcconfig
-*.xcodeproj.*
-*.xcodeworkspace/
-*.xcuserdata/
-*.xcodeproj/
-*.xcworkspace/
-*.xcuserstate
-*.slnx
-*.sln
-*.vcxproj*
-*.code-workspace
-*.user
-*.suo
-*.opensdf
-*.sdf
-*.db
-/compile_commands.json
-
-# Build products, packages, logs and captures
-*.o
-*.dylib
-*.dll
-*.exe
-*.so
-*.pdb
-*.app/
-*.dSYM/
-*.pak
-*.utoc
-*.ucas
-*.ucache
-*.utrace
-*.gputrace/
-*.log
-*.mp4
-*.mov
-
-# Nothing above may hide project content, source or configuration
-!/Content/**
-!/Source/**
-!/Config/**
-!/Plugins/*/Content/**
-!/Plugins/*/Source/**
-!/Plugins/*/Config/**
+/Plugins/**/Binaries/
+/Plugins/**/Intermediate/
+# Plugin content and source folders that share those names are real files
+!/Plugins/**/Content/**/Binaries/
+!/Plugins/**/Content/**/Intermediate/
+!/Plugins/**/Source/**/Binaries/
+!/Plugins/**/Source/**/Intermediate/
 
 # Licensed files that must never enter Git
 /Content/Restricted/
+/Plugins/**/Content/Restricted/
+
+# Packaged builds, captures and generated IDE projects
+*.pak
+*.utoc
+*.ucas
+/*.app/
+/*.dSYM/
+/*.mp4
+/*.mov
+/*.xcodeproj/
+/*.xcworkspace/
+/*.xcodeworkspace/
+/*.xcconfig
+/*.xcsettings
+/*.sln
+/*.slnx
+/*.vcxproj*
+/*.code-workspace
+/*.opensdf
+/*.sdf
+/*.db
+/compile_commands.json
+
+# Logs, traces and IDE user files, which can hold user names and local paths
+*.[lL][oO][gG]
+*.utrace
+*.ucache
+*.gputrace/
+*.user
+*.suo
+*.xcuserstate
+xcuserdata/
 
 # Local editor state and caches
 .vs/
@@ -72,19 +62,51 @@ __pycache__/
 .DS_Store
 
 # Blender backups
-*.blend[0-9]
-*.blend[0-9][0-9]
+*.[bB][lL][eE][nN][dD][0-9]
+*.[bB][lL][eE][nN][dD][0-9][0-9]
 
-# Private configuration and credentials
-/Config/DefaultEditorPerProjectUserSettings.ini
-/Config/DefaultCrypto.ini
-/Config/DefaultEncryption.ini
-/Config/DefaultSigning.ini
-*.p12
-*.pem
-*.key
-*.mobileprovision
-.env
-.env.*
+# Environment files
+.[eE][nN][vV]
+.[eE][nN][vV].*
+*.[eE][nN][vV]
 .envrc
+!.env.example
+
+# Private keys, certificates, provisioning profiles and keystores
+*.[kK][eE][yY]
+*.[pP][eE][mM]
+*.[pP]8
+*.[pP]12
+*.[pP][fF][xX]
+*.[pP][pP][kK]
+*.[aA][sS][cC]
+*.[cC][eE][rR]
+*.[cC][rR][tT]
+*.[dD][eE][rR]
+*.[cC][eE][rR][tT][sS][iI][gG][nN][iI][nN][gG][rR][eE][qQ][uU][eE][sS][tT]
+*.[mM][oO][bB][iI][lL][eE][pP][rR][oO][vV][iI][sS][iI][oO][nN]
+*.[pP][rR][oO][vV][iI][sS][iI][oO][nN][pP][rR][oO][fF][iI][lL][eE]
+*.[kK][eE][yY][sS][tT][oO][rR][eE]
+*.[jJ][kK][sS]
+id_rsa
+id_dsa
+id_ecdsa
+id_ed25519
+
+# Credential files
+*credentials*.json
+*secrets*.json
+client_secret*.json
+*service-account*.json
+*service_account*.json
+*serviceaccount*.json
+.git-credentials
+.netrc
+.npmrc
 .pypirc
+
+# Private Unreal configuration, in the project, platform and plugin folders
+*Crypto.ini
+*Encryption.ini
+*Signing.ini
+*EditorPerProjectUserSettings.ini

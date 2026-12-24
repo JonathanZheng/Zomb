@@ -80,7 +80,7 @@ void AZombHUD::DrawHUD()
         if (bEnded)
         {
             const FString Title = bHeld ? TEXT("West doors held") :
-                bSuccess ? TEXT("West doors reclaimed") :
+                bSuccess ? TEXT("Board refitted") :
                 State.Result == Zomb::Outcome::Dead ? TEXT("Overrun") : TEXT("Repair window closed");
             Label(Title, CX - 310, Top + 24, 620, 35, Chalk);
             Label(bHeld ? FString(TEXT("No repair needed")) :

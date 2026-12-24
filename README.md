@@ -1,10 +1,10 @@
 # Zomb
 
-A first-person Unreal Engine 5.8 C++ greybox. Survive the first assault in a two-storey cathedral and replace a west door board by **115 seconds**, including the 25-second lull. The [playtest record](docs/greybox-tests.md) separates tested C++ rules from the pending Unreal build and play checks.
+A first-person Unreal Engine 5.9 C++ greybox. Survive the first assault in a two-storey cathedral until **115 seconds**, including the 25-second lull. Hold the west doors, or replace a board if they are breached. The [playtest record](docs/greybox-tests.md) separates tested C++ rules and automated engine checks from the pending playtests.
 
 ## Launch on Mac
 
-Use a UE 5.8 installation with engine content, a matching full Xcode installation, the macOS SDK and a working Metal compiler. Check [Epic's Mac requirements](https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine) for the release. Set `UE_ROOT` in your shell to the installation directory containing `Engine`. The script only checks existing tools and runs the selected command.
+Use a UE 5.9 installation with engine content, a matching full Xcode installation, the macOS SDK and a working Metal compiler. Check [Epic's Mac requirements](https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine) for the release. Set `UE_ROOT` in your shell to the installation directory containing `Engine`. The script only checks existing tools and runs the selected command.
 
 ```sh
 Scripts/ue-mac.sh check
@@ -13,7 +13,7 @@ Scripts/ue-mac.sh test
 Scripts/ue-mac.sh play
 ```
 
-`build` requests the Development targets `ZombEditor` and `Zomb`. The client smoke test uses NullRHI. For interactive Play in Editor, use `Scripts/ue-mac.sh editor`, then press Play at the default player start. The engine's empty Entry map is expected before play. The game mode builds both floors together at startup using engine primitives, then places the player facing west. No project map, starter pack, audio or external assets are required.
+`build` requests the Development targets `ZombEditor` and `Zomb`. `test` starts the game with NullRHI, plays the opening breach with simulated input in about 20 seconds, and exits with an error if any check fails or the run does not finish. For interactive Play in Editor, use `Scripts/ue-mac.sh editor`, then press Play at the default player start. The engine's empty Entry map is expected before play. The game mode builds both floors together at startup using engine primitives, then places the player facing west. No project map, starter pack, audio or external assets are required.
 
 ## Controls
 
@@ -30,7 +30,7 @@ Scripts/ue-mac.sh play
 
 A pair of walkers arrives at 0, 30 and 60 seconds. Let the first pair break in. Shoot one, retreat up the **A** stair beside the doors, cross the organ loft and gallery, then descend **B** toward the breaker. Open the cache, pick up one of the two staged planks and return through the south aisle.
 
-Drop the plank to use the axe or sprint. Recover it and hold E at a clear west threshold. Release, damage, obstruction or leaving range cancels work and preserves the plank. A successful repair counts even if that board breaks again. Stay alive through the cutoff.
+Drop the plank to use the axe or sprint. Recover it and hold E at a clear west threshold. Release, damage, obstruction or leaving range cancels work and preserves the plank. A successful repair counts even if that board breaks again. Stay alive through the cutoff. If at least one original board is still standing then, the run also passes as a held entrance without a repair.
 
 ## Run without the engine
 
@@ -43,3 +43,13 @@ Tests/run.sh -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-
 ```
 
 The [game](docs/game.md), [technical](docs/technical.md) and [art](docs/art.md) plans describe the larger siege. This drill stops before wave two. The side gate stays defended, the shotgun and rack are landmarks, and caches stage two planks and grant pistol ammunition. Finished assets, later threats, traps and power restoration remain outside the drill.
+
+## Accessibility gaps
+
+These options from the [game plan](docs/game.md#playtest-gates) are missing. Add them before testing with unfamiliar players.
+
+- Repair and sprint must be held. There is no toggle.
+- Keys and mouse buttons cannot be remapped. Mouse sensitivity and vertical inversion have no setting.
+- The field of view is fixed at 90 degrees horizontally.
+- Taking damage only lowers the health number and shows a thin bar at the top right. Nothing indicates its direction.
+- There is no audio, so no sound backs up the visual cues, and there are no captions.

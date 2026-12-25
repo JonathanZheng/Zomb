@@ -28,6 +28,10 @@ struct FWestBoard
     UPROPERTY()
     TObjectPtr<UBoxComponent> Hits;
     UPROPERTY()
+    TObjectPtr<UBoxComponent> LongHits;
+    UPROPERTY()
+    TObjectPtr<UBoxComponent> ShortHits;
+    UPROPERTY()
     TObjectPtr<UStaticMeshComponent> Whole;
     UPROPERTY()
     TObjectPtr<UStaticMeshComponent> Long;

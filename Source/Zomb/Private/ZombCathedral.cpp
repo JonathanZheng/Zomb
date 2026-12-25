@@ -224,16 +224,21 @@ void AZombCathedral::BuildDoor(FVector Base, bool bWest)
         }
 
         FWestBoard& Board = Boards.AddDefaulted_GetRef();
-        Board.Hits = NewObject<UBoxComponent>(this);
-        Board.Hits->SetupAttachment(GetRootComponent());
-        Board.Hits->SetRelativeLocation(Center);
-        Board.Hits->SetBoxExtent(Size / 2);
-        Board.Hits->SetCollisionObjectType(ECC_WorldDynamic);
-        Board.Hits->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-        Board.Hits->SetCollisionResponseToAllChannels(ECR_Ignore);
-        Board.Hits->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
-        Board.Hits->SetGenerateOverlapEvents(false);
-        Board.Hits->RegisterComponent();
+        const auto HitBox = [&](USceneComponent* Parent, FVector Middle, FVector Extent)
+        {
+            auto* Box = NewObject<UBoxComponent>(this);
+            Box->SetupAttachment(Parent);
+            Box->SetRelativeLocation(Middle);
+            Box->SetBoxExtent(Extent);
+            Box->SetCollisionObjectType(ECC_WorldDynamic);
+            Box->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+            Box->SetCollisionResponseToAllChannels(ECR_Ignore);
+            Box->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+            Box->SetGenerateOverlapEvents(false);
+            Box->RegisterComponent();
+            return Box;
+        };
+        Board.Hits = HitBox(GetRootComponent(), Center, Size / 2);
 
         const auto Piece = [&](UStaticMesh* Shape)
         {
@@ -249,6 +254,9 @@ void AZombCathedral::BuildDoor(FVector Base, bool bWest)
         Board.Whole = Piece(Oak);
         Board.Long = Piece(OakLong);
         Board.Short = Piece(OakShort);
+        // Each half is hit where it sags. The pieces meet 180 cm along the board.
+        Board.LongHits = HitBox(Board.Long, {0, -70.4, 0}, {2.5, 90, 21});
+        Board.ShortHits = HitBox(Board.Short, {0, 39.9, -.35}, {2.5, 60, 21});
         Board.Nail = Part(Board.Hits, FVector::ZeroVector, {1, 2.4, 2.4}, IronColor);
         Board.LooseNail = Part(Board.Hits, FVector::ZeroVector, {1, 2.4, 2.4}, IronColor);
     }
@@ -263,7 +271,11 @@ void AZombCathedral::SyncBoard(int32 Index, const Zomb::EncounterState& State)
         if (LastBoards[Index] == 0 && Health > 0)
             Board.bReverse = !Board.bReverse;
         Board.BrokenAt = Health > 0 ? -1 : State.ElapsedUs;
-        Board.Hits->SetCollisionEnabled(Health > 0 ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
+        const auto Query = [](bool bOn) { return bOn ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision; };
+        const bool bTorn = Health > 0 && Health <= 30;
+        Board.Hits->SetCollisionEnabled(Query(Health > 30));
+        Board.LongHits->SetCollisionEnabled(Query(bTorn));
+        Board.ShortHits->SetCollisionEnabled(Query(bTorn));
         Board.Whole->SetVisibility(Health > 30);
         Board.Long->SetVisibility(Health <= 30);
         Board.Short->SetVisibility(Health <= 30);
@@ -281,11 +293,13 @@ void AZombCathedral::SyncBoard(int32 Index, const Zomb::EncounterState& State)
     const double Swing = FMath::InterpEaseInOut(0., 1., T, 2.);
     const double Height = Board.Hits->GetRelativeLocation().Z;
     // The lower fragment hits the floor sooner. Leave the torn tip just above the stone.
-    const double Angle = Index == 0 ? 86 : 28;
+    const double Angle = Index == 0 ? 86 : 33;
     Board.Short->SetRelativeLocationAndRotation({Swing * (Index == 0 ? 7 : 0), -129.9 * Side, .35},
         FRotator(0, Yaw - Side * 4 * (1 - Swing), FMath::Lerp(7., Angle, Swing)));
-    Board.Nail->SetRelativeLocation(Board.Short->GetRelativeLocation() + FVector(2.8, 0, 0));
-    Board.LooseNail->SetRelativeLocation({2.8, 130.4 * Side, 0});
+    // The holes leave the rear face slightly off the pivots.
+    Board.Nail->SetRelativeLocation(Board.Short->GetRelativeLocation()
+        + (Board.bReverse ? FVector(2.8, -1.3, -.45) : FVector(2.8, 0, 0)));
+    Board.LooseNail->SetRelativeLocation(Board.bReverse ? FVector(2.8, -130.7, -.45) : FVector(2.8, 130.4, 0));
     Board.LooseNail->SetVisibility(Health > 0);
     // Drop the long piece along the wall, outside the approach lane.
     const FVector Start(0, 130.4 * Side, 0);

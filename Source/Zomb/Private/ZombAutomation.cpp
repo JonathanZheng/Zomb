@@ -346,6 +346,28 @@ bool FZombWorldSmoke::RunTest(const FString& Parameters)
     Damaged.Boards[0] = 30;
     Mode->Scene()->Sync(Damaged);
     TestTrue(TEXT("Torn board intercepts shots"), Blocked(ECC_Visibility));
+    // The hit area must sag with both halves of each board.
+    Damaged.Boards = {30, 30};
+    const auto CheckSag = [&](bool bSagging)
+    {
+        const auto Struck = [&](double Y, double Z)
+        {
+            return World->LineTraceTestByChannel({100, Y, Z}, {-100, Y, Z}, ECC_Visibility);
+        };
+        for (int32 I = 0; I < 2; ++I)
+        {
+            const double Height = I == 0 ? 132 : 74;
+            for (const double Y : {0., I == 0 ? -60. : 60.})
+            {
+                TestEqual(TEXT("Wood below the old lower edge"), Struck(Y, Height - 26), bSagging);
+                TestEqual(TEXT("Wood at the old upper edge"), Struck(Y, Height + 18), !bSagging);
+            }
+        }
+    };
+    Mode->Scene()->Sync(Damaged);
+    CheckSag(true);
+    Mode->Scene()->Sync(Mode->Drill().State());
+    CheckSag(false);
     auto Open = Mode->Drill().State();
     Open.Boards = {0, 0};
     for (int32 Pass = 0; Pass < 10; ++Pass)

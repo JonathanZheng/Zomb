@@ -19,7 +19,7 @@ cp "$work"/*.fbx "$work"/OakBoard.blend .
 blender -b --factory-startup OakBoard.blend -P render.py -- "$work"/views
 ```
 
-Run the Unreal editor executable from the project root with these arguments. The legacy factories keep source paths relative. Interchange can embed local texture factory paths. Run on a clean destination and check the assets for absolute paths.
+Set `project` to the project descriptor and pass these arguments to the Unreal editor executable from the project root. The legacy factories keep source paths relative. Interchange can embed local texture factory paths. Run on a clean destination and check the assets for absolute paths.
 
 ```sh
 "$project" -unattended -nosound -nullrhi -EnablePlugins=PythonScriptPlugin,EditorScriptingUtilities \

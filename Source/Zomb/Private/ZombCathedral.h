@@ -20,6 +20,29 @@ inline FVector World(Point P) { return {P.X, P.Y, P.Z}; }
 inline Point Position(FVector V) { return {V.X, V.Y, V.Z}; }
 }
 
+USTRUCT()
+struct FWestBoard
+{
+    GENERATED_BODY()
+
+    UPROPERTY()
+    TObjectPtr<UBoxComponent> Hits;
+    UPROPERTY()
+    TObjectPtr<UStaticMeshComponent> Whole;
+    UPROPERTY()
+    TObjectPtr<UStaticMeshComponent> Long;
+    UPROPERTY()
+    TObjectPtr<UStaticMeshComponent> Short;
+    UPROPERTY()
+    TObjectPtr<UStaticMeshComponent> Nail;
+
+    UPROPERTY()
+    TObjectPtr<UStaticMeshComponent> LooseNail;
+
+    bool bReverse = false;
+    int64 BrokenAt = -1;
+};
+
 // One resident blockout, built before the game mode selects a player start.
 UCLASS()
 class AZombCathedral final : public AActor
@@ -41,6 +64,7 @@ public:
 
 private:
     void BuildDoor(FVector Base, bool bWest);
+    void SyncBoard(int32 Index, const Zomb::EncounterState& State);
     void AddLamp(const Zomb::Lamp& Lamp);
 
     UPROPERTY()
@@ -56,7 +80,13 @@ private:
     UPROPERTY()
     TArray<TObjectPtr<UStaticMeshComponent>> Planks;
     UPROPERTY()
-    TArray<TObjectPtr<UStaticMeshComponent>> Boards;
+    TArray<FWestBoard> Boards;
+    UPROPERTY()
+    TObjectPtr<UStaticMesh> Oak;
+    UPROPERTY()
+    TObjectPtr<UStaticMesh> OakLong;
+    UPROPERTY()
+    TObjectPtr<UStaticMesh> OakShort;
     UPROPERTY()
     TArray<TObjectPtr<UStaticMeshComponent>> CacheLids;
     UPROPERTY()

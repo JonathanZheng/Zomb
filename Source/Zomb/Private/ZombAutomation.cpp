@@ -329,6 +329,23 @@ bool FZombWorldSmoke::RunTest(const FString& Parameters)
     {
         return World->LineTraceTestByChannel(Outside, Inside, Channel);
     };
+    for (const auto Door : {Plan.WestDoor, Plan.SideGate})
+        for (const double Height : {74., 132.})
+        {
+            const FVector Center = Zomb::World(Door) + FVector(0, 0, Height);
+            for (const double Sign : {-1., 1.})
+            {
+                FHitResult Hit;
+                TestTrue(TEXT("Board has query collision"), World->LineTraceSingleByChannel(Hit,
+                    Center + FVector(Sign * 30, 0, 0), Center, ECC_Visibility));
+                TestTrue(TEXT("Board face is 2.5 cm from centre"),
+                    FMath::IsNearlyEqual(Hit.ImpactPoint.X - Center.X, Sign * 2.5, .05));
+            }
+        }
+    auto Damaged = Mode->Drill().State();
+    Damaged.Boards[0] = 30;
+    Mode->Scene()->Sync(Damaged);
+    TestTrue(TEXT("Torn board intercepts shots"), Blocked(ECC_Visibility));
     auto Open = Mode->Drill().State();
     Open.Boards = {0, 0};
     for (int32 Pass = 0; Pass < 10; ++Pass)

@@ -33,3 +33,6 @@
 docs/**/*.[pP][nN][gG] !filter !diff !merge !text
 docs/**/*.[jJ][pP][gG] !filter !diff !merge !text
 docs/**/*.[jJ][pP][eE][gG] !filter !diff !merge !text
+
+# Oak movement evidence
+docs/oak/*.mp4 filter=lfs diff=lfs merge=lfs -text

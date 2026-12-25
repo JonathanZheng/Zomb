@@ -34,6 +34,12 @@ for light in ("neutral", "graze", "damp"):
         ("right", "", (0,.28,0), (3,2,.8), 1200,420,0),
         ("chip", "", (0,0,.19), (.5,0,.09), 880,400,0),
         ("split", "", (0,1.41,0), (.4,.31,.05), 880,650,0),
+        ("front-end-left", "", (0,-1.28,0), (.5,0,0), 880,650,0),
+        ("front-end-right", "", (0,1.28,0), (.5,0,0), 880,650,0),
+        ("back-end-left", "", (0,1.28,0), (-.5,0,0), 880,650,0),
+        ("back-end-right", "", (0,-1.28,0), (-.5,0,0), 880,650,0),
+        ("front-middle", "", (0,.3,0), (.5,0,0), 880,650,0),
+        ("back-middle", "", (0,.3,0), (-.5,0,0), 880,650,0),
         ("tearL", "_Left", (0,.31,0), (.4,.32,.05), 800,800,0),
         ("tearR", "_Right", (0,.31,0), (.4,-.32,.05), 800,800,0),
     ]:
@@ -45,7 +51,7 @@ for light in ("neutral", "graze", "damp"):
         cam.data.lens = 45 if width == 1200 else 34
         cam.location = Vector(target) + Vector(offset)
         cam.rotation_euler = (-Vector(offset)).to_track_quat("-Z","Y").to_euler()
-        sign = -1 if shot == "back" else 1
+        sign = -1 if offset[0] < 0 else 1
         direction = -1 if shot in ("tearR","left") else 1
         delta = (3*sign, .55*direction, 1.6) if light!="graze" else (.6*sign, 3*direction, .95)
         lamp.location = Vector(target) + Vector(delta)

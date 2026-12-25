@@ -1,0 +1,12 @@
+# Oak face sources
+
+Four separate built-in OpenAI ImageGen edits of the project's own v3 face views. No other images were used. The project may modify and distribute these images in game and publish the sources. Each input was a 512 x 323 pixel crop starting at row 29. Left and right refer to the image as viewed, so the rear split is on the left.
+
+## Shared prompt
+
+Edit this exact dry oak surface crop as a new high resolution orthographic macro photograph for a game colour map. Landscape 3:2. Preserve composition, muted aged grey brown oak colour and broad grain contours, framing, upper grey dusty weathering and dark rubbed lower band. Wood fills the entire rectangle edge to edge, no borders. Replace ALL of the faulty looping marks with authentic sharp fine longitudinal oak anatomy across the ENTIRE face including the nail. Very small naturally broken linear open pores in clusters along gently flowing predominantly horizontal growth lines. Flecks of short pale medullary rays, sparse shallow scratches. Slight checking only near the cut end. Sharp focus spanning whole frame, even diffuse light, dry and matte. NO wormy marks, curls, stipple or decorative loops, no embossed lines, no tiling, no rot, no dark vignette, no text or objects. Single tiny square nail puncture about 1.2 cm wide in this 71 x 42 cm area. Subtle blue black iron tannin stain drawn out in fine streaks ALONG grain crossing puncture, faint rust, no circular smudge. No metal.
+
+* front-left (column 12). Front left end. Puncture at 27.4% across and 50% down. Preserve bruised lower left corner, scuffs on right and soft sweep rising to the right. Two short hairline drying checks extending from left edge, NO split at nail.
+* front-right (column 1647). Front right end. Puncture at 72.3% across and 49% down. A single extremely thin straight horizontal load split from hole to right edge. Preserve curved grain of the cathedral figure. One short check from upper right edge.
+* back-left (column 12). Reverse face, split end. Puncture exit at 29.9% across and 51.2% down. A single extremely thin level split from left edge to puncture. Grain sweeps gently up toward the right. One very short check at lower left.
+* back-right (column 1647). Reverse face, unsplit end. Puncture exit at 73.1% across and 50.8% down. Preserve dark rubbed lower right corner and grey mineral dust above hole. Broad figure slants downward to the right. A couple of delicate short hairline drying checks from right edge. NO split at nail.

@@ -8,6 +8,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
@@ -27,7 +28,23 @@ class FOakSequence final : public IAutomationLatentCommand
     int32 Shot = 0;
     int32 Wait = 0;
     FString Label;
+    TArray<UTexture2D*> Maps;
+    int32 Walk = 0;
     const FVector Origin{0, 0, 5000};
+
+    // Report the mip levels still missing from memory, summed over the maps.
+    int32 Missing(const TCHAR* When) const
+    {
+        int32 Count = 0;
+        FString Levels;
+        for (const auto* Map : Maps)
+        {
+            Count += Map->GetNumMips() - Map->GetNumResidentMips();
+            Levels += FString::Printf(TEXT(" %s %d/%d"), *Map->GetName(), Map->GetNumResidentMips(), Map->GetNumMips());
+        }
+        UE_LOG(LogTemp, Display, TEXT("Oak mips %s%s"), When, *Levels);
+        return Count;
+    }
 
 public:
     bool Update() override
@@ -56,6 +73,22 @@ public:
             Key->SetLightFalloffExponent(2);
             Key->SetCastShadows(false);
             Key->RegisterComponent();
+            Sample->SetVisibility(false);
+            Key->SetVisibility(false);
+            for (const TCHAR* Name : {TEXT("T_Oak_BC"), TEXT("T_Oak_N"), TEXT("T_Oak_ORM"), TEXT("T_OakDetail")})
+                Maps.Add(LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/Oak/%s.%s"), Name, Name)));
+        }
+        if (Walk <= 300)
+        {
+            // Walk from 5 m to 50 cm at 4 m/s under ordinary streaming.
+            const double X = FMath::Clamp(FMath::Lerp(500., 53., (Walk - 180) / 67.), 53., 500.);
+            Camera->SetActorLocationAndRotation(FVector(X, -110, 133), FRotator(0, 180, 0));
+            if (Walk == 1 || Walk == 180 || Walk >= 210 && Walk % 15 == 0)
+                Missing(*FString::Printf(TEXT("walk frame %d at %.0f cm"), Walk, X));
+            if (++Walk > 300)
+                for (auto* Map : Maps)
+                    Map->SetForceMipLevelsToBeResident(3600);
+            return false;
         }
         if (FScreenshotRequest::IsScreenshotRequested())
             return false;
@@ -63,30 +96,46 @@ public:
         {
             if (--Wait == 0)
             {
+                // Never capture a view before its maps are complete.
+                if (Missing(*Label) > 0)
+                {
+                    Wait = 5;
+                    return false;
+                }
                 FScreenshotRequest::RequestScreenshot(Label + TEXT(".png"), false, false);
                 ++Shot;
             }
             return false;
         }
-        if (Shot == 90)
+        if (Shot == 102)
             return true;
         auto* Lens = Camera->GetCameraComponent();
-        const bool Studio = Shot < 10;
+        const bool Studio = Shot < 10 || Shot >= 90;
         Sample->SetVisibility(Studio);
         Key->SetVisibility(Studio);
         Lens->SetProjectionMode(ECameraProjectionMode::Perspective);
         Lens->SetFieldOfView(90);
-        Wait = Shot == 0 ? 180 : (Shot < 16 ? 15 : 2);
+        Wait = Shot == 0 ? 180 : (Shot < 16 || Shot >= 88 ? 15 : 2);
         Label = FString::Printf(TEXT("Oak%03d"), Shot);
         if (Studio)
         {
-            const int View = Shot % 5;
-            const double Sign = View == 1 ? -1 : 1;
-            const bool Graze = View == 4;
-            Finish->SetScalarParameterValue(TEXT("Dampness"), Shot >= 5 ? 1 : 0);
+            // The last twelve shots face the wood at 50 cm. Front then back, left then right
+            // end, dry and damp. Then front middle, back middle, and both front views grazed.
+            const bool End = Shot >= 90;
+            const bool Middle = Shot >= 98 && Shot <= 100;
+            const int View = End ? 5 : Shot % 5;
+            const double Sign = View == 1 || (End && Shot < 98 && (Shot - 90) % 4 >= 2) || Shot == 99 ? -1 : 1;
+            const bool Graze = View == 4 || Shot >= 100;
+            Finish->SetScalarParameterValue(TEXT("Dampness"), (End ? Shot >= 94 && Shot < 98 : Shot >= 5) ? 1 : 0);
             FVector Target = Origin;
             FVector Delta(400 * Sign, 0, 0);
-            if (View == 2 || View == 3)
+            if (End)
+            {
+                Target.Y += Middle ? -30 : (Shot % 2 ? -128 : 128) * Sign;
+                Delta = FVector(50 * Sign, 0, 0);
+                Lens->SetFieldOfView(2 * FMath::RadiansToDegrees(FMath::Atan(18.f / 34)));
+            }
+            else if (View == 2 || View == 3)
             {
                 Target += View == 2 ? FVector(0, 0, 19) : FVector(0, -141, 0);
                 Delta = View == 2 ? FVector(50, 0, 9) : FVector(40, -31, 5);

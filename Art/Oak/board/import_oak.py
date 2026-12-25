@@ -77,7 +77,7 @@ def material():
     def texture(name, compression, sampler):
         tex = load(root / "maps" / (name+".png"))
         put(tex, compression_settings=getattr(u.TextureCompressionSettings, "TC_"+compression),
-            srgb=sampler == "COLOR")
+            srgb=sampler == "COLOR", never_stream=True)  # A walk up to 50 cm outruns streaming.
         assert assets.save_loaded_asset(tex, False)
         return node("TextureSample", texture=tex,
                     sampler_type=getattr(u.MaterialSamplerType, "SAMPLERTYPE_"+sampler))

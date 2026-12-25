@@ -1,7 +1,7 @@
 """Bake the oak board maps from the project's own ImageGen views in ../v3.
 
 Run: python3 textures.py
-Every pixel comes from ../v3. Needs numpy, scipy, OpenCV and Pillow.
+Sources are ../v3 for figure and colour and ends/ for pores and the board ends. Needs numpy, scipy, OpenCV and Pillow.
 """
 from pathlib import Path
 
@@ -14,6 +14,7 @@ SHEET = HERE.parent / "v3"
 W, H = 4096, 2048
 D = 13.44  # Atlas pixels per cm on every long grain surface.
 PAD = 32
+SOFT = 1.4  # Matches the pore edge width of the ends to the middle.
 LONG = round(300 * D)
 # Atlas rows. The four long faces unroll as one strip so grain crosses each edge.
 ROWS = {"back": (8, 564), "top": (572, 67), "front": (639, 564), "bottom": (1203, 67)}
@@ -104,23 +105,158 @@ save("T_OakDetail.png", np.dstack([n[..., 0] * .5 + .5, n[..., 1] * .5 + .5, np.
 
 # Long faces.
 color = np.zeros((H, W, 3), np.float32)
-back = flatten(face("back", (27, 354, 13, 2159), (LONG, 564)))[::-1, ::-1]
+back = flatten(face("back", (27, 354, 13, 2159), (LONG, 564)))
 front = flatten(face("front", (29, 352, 12, 2159), (LONG, 564)))
-# The split is cut through the mesh. Remove its photographic shadow so
-# an oblique view cannot reveal two splits. Preserve both iron stains.
-for side, row, start in ((front, 275, 3777), (back, 276, 3757)):
-    side[row-7:row+8, start:] = side[row+10:row+25, start:]
-    # Suppress generated loops at the ends along the fibre direction.
-    u = np.arange(LONG)
-    weight = np.clip((840 - np.minimum(u, LONG-1-u)) / 500, 0, 1) * .86
-    low = blur(side, (1.35, 6, 0))
-    side += (low - side) * weight[None, :, None]
+
+
+def end_view(view):
+    """A sharp end view, filtered for the lower atlas density."""
+    a = cv2.imread(str(HERE / "ends" / (view + ".png"))).astype(np.float32) / 255
+    return cv2.GaussianBlur(a, (0, 0), SOFT)
+
+
+def broad(a):
+    return cv2.GaussianBlur(a, (0, 0), 19, sigmaY=9)
+
+
+def fine(a):
+    return a - cv2.GaussianBlur(a, (0, 0), 2.5)
+
+
+SPAN = 960  # Atlas columns covered by one end view.
+views = {name: end_view(name) for name in ("front-left", "front-right", "back-left", "back-right")}
+# Straight, sound grain between each nail and the inner edge of its view.
+pores = []
+for name, a in views.items():
+    a = cv2.resize(a, (SPAN, 564), interpolation=cv2.INTER_AREA)
+    a = a[24:-60, 20:600] if name.endswith("right") else a[24:-60, 360:940]
+    a = a - cv2.GaussianBlur(a, (0, 0), 12, sigmaY=3)
+    pores.append(np.minimum(a, 1.3 * a.std()))  # Leave pale scratches behind.
+
+
+def sample(a, x, y, border=cv2.BORDER_REFLECT):
+    return cv2.remap(a, x.astype(np.float32), y.astype(np.float32), cv2.INTER_LINEAR, borderMode=border)
+
+
+def regrain(face, knot, keep, seed):
+    """Swap generated curls for real pores while keeping the drawn figure.
+
+    Oak pores run lengthwise even where the figure arches, and part around a
+    knot. The arches are bands where pores gather. So patches of the end views
+    are laid along that fibre direction and the figure sets their strength.
+    """
+    pick = np.random.default_rng(seed)
+    h, w = face.shape[:2]
+    # The curls are 3 to 5 texels wide. The bands of the figure are far broader.
+    figure = cv2.GaussianBlur(face, (0, 0), 5, sigmaY=3)
+    # Restore the band contrast that the averaging takes away.
+    figure += .3 * (figure - cv2.GaussianBlur(figure, (0, 0), 24, sigmaY=12))
+
+    y = lum(figure)
+    gx, gy = cv2.Sobel(y, cv2.CV_32F, 1, 0), cv2.Sobel(y, cv2.CV_32F, 0, 1)
+    size = (50, 140)
+    turn = .5 * np.arctan2(blur(-2 * gx * gy, size), blur(gy * gy - gx * gx, size))
+    xs, ys = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
+    # Flow past a cylinder, stretched along the board.
+    x, y, r = (xs - knot[0]) / 1.8, ys - knot[1], 40
+    d = np.maximum(x * x + y * y, r * r)
+    angle = np.clip(turn, -.05, .05) + np.arctan2(-2 * r * r * x * y / d ** 2 / 1.8,
+                                                1.05 - r * r * (x * x - y * y) / d ** 2)
+    bend = blur(np.cos(angle) * np.gradient(angle, axis=1) + np.sin(angle) * np.gradient(angle, axis=0), 4)
+    laid = np.zeros_like(face)
+    long, tall = 130, 26
+    count = 5 * h * w // (long * tall)
+    for cx, cy in zip(pick.uniform(0, w, count), pick.uniform(0, h, count)):
+        iy, ix = int(cy), int(cx)
+        a, c = angle[iy, ix], bend[iy, ix]
+        reach = min(long, .5 / max(abs(c), 1e-4))  # Shorter pieces around the knots.
+        ry = int(tall + abs(np.sin(a)) * reach + abs(c) * reach ** 2 / 2) + 2
+        rx = int(reach + tall) + 2
+        y0, y1, x0, x1 = max(0, iy - ry), min(h, iy + ry), max(0, ix - rx), min(w, ix + rx)
+        qy, qx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
+        qx, qy = qx - cx, qy - cy
+        u = qx * np.cos(a) + qy * np.sin(a)
+        v = -qx * np.sin(a) + qy * np.cos(a) - c * u * u / 2
+        cover = np.clip((1 - (u / reach) ** 2 - (v / tall) ** 2) / .45, 0, 1)[..., None]
+        s = pores[pick.integers(len(pores))]
+        sx = pick.uniform(reach, s.shape[1] - reach)
+        sy = pick.uniform(tall, s.shape[0] - tall)
+        piece = sample(s, sx + u * pick.choice((-1, 1)), sy + v)
+        old = laid[y0:y1, x0:x1]
+        laid[y0:y1, x0:x1] = (old * (1 - cover) + piece * cover) / np.sqrt(cover ** 2 + (1 - cover) ** 2)
+    # Same fine contrast as the source figure. Pores gather in its dark bands.
+    body = np.s_[60:-60, SPAN:-SPAN]
+    laid *= fine(face[body]).std() / fine((figure + laid)[body]).std()
+    tone = lum(figure)
+    tone -= blur(tone, (12, 30))
+    tone /= tone.std()
+    result = figure + laid * np.clip(1.05 - .3 * tone, .8, 1.6)[..., None]
+    mask = np.zeros((h, w), np.float32)
+    for x, y0, rx, ry in keep:  # Knot heart and chip stay as drawn.
+        mask = np.maximum(mask, np.clip((1.35 - np.hypot((xs - x) / rx, (ys - y0) / ry)) / .35, 0, 1))
+    mask = mask[..., None]
+    return (result * (1 - mask) + face * mask).astype(np.float32)
+
+
+def register_end(face, view, hole, target, split, seed):
+    """Register one independent close photograph to the actual through hole."""
+    source = views[view]
+    right = view.endswith("right")
+    start = LONG - SPAN if right else 0
+    dest = face[:, start:start + SPAN]
+    h, w = source.shape[:2]
+    x, y = hole
+    tx, ty = target
+    tx = tx * D - start
+    ty = (21 - ty) * D
+    # Fit each side of the puncture independently. The atlas is viewed
+    # upright here, before turning the reverse face into its UV orientation.
+    u, v = np.meshgrid(np.interp(np.arange(SPAN), [0, tx, SPAN], [3, x, w-4]),
+                       np.interp(np.arange(564), [0, ty, 564], [4, y, h-5]))
+    if split:
+        # Skip the photographic crack at the mesh cut. Sample each bank
+        # once, stretching back to normal spacing away from the opening.
+        bank = v - y
+        toward_end = (u - x) * (1 if right else -1)
+        v += np.sign(bank) * 10 * np.clip((toward_end-4)/5, 0, 1) * np.maximum(0, 1-abs(bank)/80)
+    patch = cv2.remap(source, u.astype("f"), v.astype("f"), cv2.INTER_CUBIC)
+
+    # Match fine contrast to the figure just past the overlap.
+    past = face[60:-60, LONG - SPAN - 700:LONG - SPAN] if right else face[60:-60, SPAN:SPAN + 700]
+    inner = patch[60:-60, 400:560]
+    patch += (fine(past).std() / fine(inner).std() - 1) * fine(patch)
+    # Keep the master figure and local patina. Hand over fibre by fibre at
+    # staggered distances from the end, so no straight seam or soft band forms.
+    edge = np.arange(SPAN)[::-1] if right else np.arange(SPAN)
+    streak = blur(np.random.default_rng(seed).standard_normal((564, SPAN)), (3, 80))
+    streak = np.argsort(np.argsort(streak, None)).reshape(streak.shape) / streak.size
+    t = np.clip(((930 - edge) / 350 * 1.3 - .15 - streak) / .3 + .5, 0, 1)
+    t *= np.clip((950 - edge) / 60, 0, 1)
+    t = (t * t * (3 - 2 * t))[..., None].astype(np.float32)
+    s = np.clip((940 - edge) / 600, 0, 1)
+    s = (s * s * (3 - 2 * s))[None, :, None]
+    # The old view has a round smudge at the nail. Take the new stain there.
+    nail = np.exp(-((np.arange(SPAN) - tx) / 110) ** 2) * np.exp(-((np.arange(564)[:, None] - ty) / 60) ** 2)
+    keep = (.40 + .60 * nail)[..., None].astype(np.float32)
+    master, local = broad(dest), broad(patch)
+    grain = (1 - t) * (dest - master) + t * (patch - local)
+    tone = master + s * keep * (local - master + (master - local).mean((0, 1)))
+    dest[:] = tone + grain / np.sqrt(t * t + (1 - t) ** 2)
+
+
+front = regrain(front, (1145, 293), [(1145, 293, 34, 30), (2008, 4, 62, 14)], 11)
+back = regrain(back, (2897, 290), [(2897, 290, 38, 30)], 12)
+register_end(front, "front-left", (425, 502), (19.6, 0), False, 7)
+register_end(front, "front-right", (1106, 477), (279.9, .35), True, 2)
+register_end(back, "back-left", (462, 501), (21.4, -.10), True, 3)
+register_end(back, "back-right", (1119, 498), (280.7, -.45), False, 4)
+back = back[::-1, ::-1]
 edges = []
 for name, box, row in (("top", (23, 45, 11, 2161), 150), ("bottom", (23, 46, 11, 2161), 400)):
     # The narrow views carry colour and wear but their generated grain is too coarse.
     # Keep their broad colour and take fine grain from a separate row of the face.
     e = flatten(face(name, box, (LONG, 67), 2))
-    g = np.roll(front[row:row + 67], 900, 1)
+    g = front[row:row + 67, ::-1]
     low = blur(e, (5, 9, 0), mode="nearest")
     edges.append(low * (g / np.maximum(blur(g, (9, 40, 0), mode="nearest"), 0.02)) ** 0.9)
 top, bottom = edges

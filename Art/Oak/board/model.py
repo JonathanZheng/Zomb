@@ -39,6 +39,7 @@ def build(name, verts, faces, uvs):
     mesh.materials.append(MATERIAL)
     bm = bmesh.new()
     bm.from_mesh(mesh)
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(mesh)
     bm.free()
@@ -63,6 +64,11 @@ def boolean(obj, cutter, operation, name=None):
     mod.operation, mod.object, mod.solver = operation, cutter, "EXACT"
     with bpy.context.temp_override(object=obj, active_object=obj, selected_objects=[obj]):
         bpy.ops.object.modifier_apply(modifier=mod.name)
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    bm.to_mesh(obj.data)
+    bm.free()
     return obj
 
 
@@ -207,7 +213,7 @@ def split():
 def fracture():
     """One torn surface shared by both halves, so they fit each other."""
     rng = np.random.default_rng(180)
-    z, x = np.linspace(-21.9, 21.9, 211), np.linspace(-3.3, 3.3, 27)
+    z, x = np.linspace(-21.91, 21.89, 211), np.linspace(-3.3, 3.3, 28)
     Z, X = np.meshgrid(z, x, indexing="ij")
 
     def bundles(count, wide, thin, width):
@@ -286,9 +292,13 @@ def material():
     tint = nodes.new("ShaderNodeVectorMath")
     tint.operation = "SCALE"
     link(base, tint.inputs[0])
-    link(gain, tint.inputs["Scale"])
+    damp = nodes.new("ShaderNodeValue")
+    damp.name = damp.label = "Dampness"
+    damp.outputs[0].default_value = 0
+    link(calc("MULTIPLY", gain, calc("SUBTRACT", 1, calc("MULTIPLY", damp.outputs[0], .38))), tint.inputs["Scale"])
     link(tint.outputs[0], out.inputs["Base Color"])
-    link(orm[1], out.inputs["Roughness"])
+    wet = calc("SUBTRACT", orm[1], calc("MULTIPLY", damp.outputs[0], .22))
+    link(calc("MAXIMUM", wet, calc("MULTIPLY", damp.outputs[0], .5)), out.inputs["Roughness"])
     strength = calc("MULTIPLY", orm[2], 0.8)
     red = calc("ADD", n[0], calc("MULTIPLY", calc("SUBTRACT", detail[0], 0.5), strength))
     green = calc("ADD", n[1], calc("MULTIPLY", calc("SUBTRACT", detail[1], 0.5), strength))
@@ -321,6 +331,22 @@ for obj, nail in ((left, NAILS[0]), (right, NAILS[1])):  # Each half turns about
     obj.location = pivot
 for obj in (solid, left, right):
     mesh = obj.data
+    # Triangulate before export so both engines see the same torn surface.
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    for _ in range(5):
+        tiny = [f for f in bm.faces if f.calc_area() < 1e-10]
+        if not tiny:
+            break
+        for f in tiny:
+            if f.is_valid:
+                bmesh.ops.collapse(bm, edges=[min(f.edges, key=lambda e: e.calc_length())])
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=0.000002)
+    bmesh.ops.delete(bm, geom=[e for e in bm.edges if e.is_wire], context="EDGES")
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bm.to_mesh(mesh)
+    bm.free()
     mesh.shade_smooth()
     mesh.set_sharp_from_angle(angle=math.radians(38))
     mesh.calc_loop_triangles()
@@ -329,6 +355,8 @@ for obj in (solid, left, right):
     print("MESH", obj.name, [round(v * 100, 1) for v in obj.dimensions], "cm", len(mesh.loop_triangles), "triangles",
           sum(t.area < 1e-10 for t in mesh.loop_triangles), "degenerate",
           sum(not e.is_manifold for e in bm.edges), "open edges", round(bm.calc_volume() * 1e6), "cm3")
+    assert all(e.is_manifold for e in bm.edges)
+    assert all(t.area >= 1e-10 for t in mesh.loop_triangles)
     bm.free()
     place = obj.location.copy()
     obj.location = (0, 0, 0)
@@ -340,4 +368,9 @@ for obj in (solid, left, right):
     obj.location = place
 left.location.z -= 0.6  # Show the mated halves below the intact board in the source file.
 right.location.z -= 0.6
-bpy.ops.wm.save_as_mainfile(filepath=str(WORK / "OakBoard.blend"), compress=True, relative_remap=True)
+bpy.ops.wm.save_as_mainfile(filepath=str(WORK / "OakBoard.blend"), compress=False, relative_remap=True)
+# The factory file browser stores the user's home in a fixed-width bookmark.
+# Strip this metadata without changing any data block offsets.
+path = WORK / "OakBoard.blend"
+home = bytes(Path.home())
+path.write_bytes(path.read_bytes().replace(home, b"\0" * len(home)))

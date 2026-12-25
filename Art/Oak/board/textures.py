@@ -106,6 +106,15 @@ save("T_OakDetail.png", np.dstack([n[..., 0] * .5 + .5, n[..., 1] * .5 + .5, np.
 color = np.zeros((H, W, 3), np.float32)
 back = flatten(face("back", (27, 354, 13, 2159), (LONG, 564)))[::-1, ::-1]
 front = flatten(face("front", (29, 352, 12, 2159), (LONG, 564)))
+# The split is cut through the mesh. Remove its photographic shadow so
+# an oblique view cannot reveal two splits. Preserve both iron stains.
+for side, row, start in ((front, 275, 3777), (back, 276, 3757)):
+    side[row-7:row+8, start:] = side[row+10:row+25, start:]
+    # Suppress generated loops at the ends along the fibre direction.
+    u = np.arange(LONG)
+    weight = np.clip((840 - np.minimum(u, LONG-1-u)) / 500, 0, 1) * .86
+    low = blur(side, (1.35, 6, 0))
+    side += (low - side) * weight[None, :, None]
 edges = []
 for name, box, row in (("top", (23, 45, 11, 2161), 150), ("bottom", (23, 46, 11, 2161), 400)):
     # The narrow views carry colour and wear but their generated grain is too coarse.
@@ -136,7 +145,7 @@ for i, (name, box) in enumerate((("end-L", (46, 1482, 21, 239)), ("end-R", (46, 
     color[END_Y:END_Y + END_SHORT, x:x + END_LONG] = e
 stain = load("hole-L")[185:255, 305:360]
 x = PAD + 2 * (END_LONG + 40)
-color[END_Y:END_Y + END_SHORT, x:x + 500] = cv2.resize(stain, (500, END_SHORT)) * 0.55
+color[END_Y:END_Y + END_SHORT, x:x + 500] = cv2.resize(stain, (500, END_SHORT)) * 0.35
 known = color[END_Y - 8:FRESH_Y - 8]
 color[END_Y - 8:FRESH_Y - 8] = fill(known, known.sum(2) > 0)
 
@@ -157,7 +166,7 @@ color = np.clip(color, 0.012, 1)
 y = np.log(lum(color) + 0.03)
 band = y - blur(y, (5, 16))
 micro = np.tile(cv2.resize(tile, (430, 430), interpolation=cv2.INTER_AREA), (5, 10))[:H, :W]
-height = np.clip(band / band[:1270].std(), -3.5, 1.5) * 0.017 + micro * 0.005
+height = np.clip(band / band[:1270].std(), -3.5, 1.5) * 0.010 + micro * 0.005
 height[END_Y - 8:FRESH_Y - 8] = (np.clip(band / 0.12, -3, 1.5) * 0.008)[END_Y - 8:FRESH_Y - 8]
 height[FRESH_Y - 8:] = (np.clip(band / band[FRESH_Y:].std(), -3, 2) * 0.03)[FRESH_Y - 8:]
 height = blur(height, 0.6)
@@ -183,6 +192,8 @@ ao = 1 - 0.55 * np.clip(-blur(band, 1.0) / 0.35, 0, 1)
 grain = np.ones((H, W), np.float32)
 grain[END_Y - 8:FRESH_Y - 8] = 0
 save("T_Oak_ORM.png", np.dstack([ao, rough, grain]))
+# Keep pore shadow in albedo even under direct lamps with no indirect AO.
+rgb *= (.68 + .32 * ao)[..., None]
 save("T_Oak_BC.png", rgb)
 for f in sorted((HERE / "maps").glob("*.png")):
     print(f.name, round(f.stat().st_size / 1e6, 1), "MB")

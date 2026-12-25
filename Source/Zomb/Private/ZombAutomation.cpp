@@ -4,6 +4,7 @@
 
 #include "CollisionQueryParams.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -301,20 +302,19 @@ bool FZombWorldSmoke::RunTest(const FString& Parameters)
     Mode->Scene()->GetComponents(Lamps);
     const auto CheckLights = [&](bool bPowered)
     {
-        int32 Visible = 0, Local = 0;
+        int32 Visible = 0;
         for (auto* Light : Lamps)
         {
             if (!Light->IsVisible())
                 continue;
             ++Visible;
-            if (Light->AttenuationRadius == 510.f)
-                ++Local;
-            if (!bPowered)
+            if (!bPowered && !Light->IsA<USpotLightComponent>())
                 TestTrue(TEXT("Full emergency coverage"), Light->AttenuationRadius == Zomb::Lamp::EmergencyRadius &&
                          Light->LightFalloffExponent == 2.f);
         }
-        TestEqual(TEXT("Visible cathedral lamps"), Visible, bPowered ? 21 : 11);
-        TestEqual(TEXT("Local lanterns"), Local, bPowered ? 7 : 0);
+        // Two window shafts never change. Power adds ten work lamps to the stair
+        // and exterior lights. An outage lights all eleven emergency lamps.
+        TestEqual(TEXT("Visible cathedral lights"), Visible, bPowered ? 16 : 13);
     };
     CheckLights(true);
     Mode->ToggleLights();

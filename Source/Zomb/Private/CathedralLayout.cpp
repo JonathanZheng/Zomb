@@ -60,7 +60,7 @@ struct CathedralBuilder
     {
         Detail(Surface::Iron, {Wall.X + 4 * Facing, Wall.Y, Wall.Z}, {8, 26, 42});
         const Lamp Light{{Wall.X + 44 * Facing, Wall.Y, Wall.Z}, Kind};
-        Detail(Light.IsEmergency() ? Surface::Lantern : Surface::Trim,
+        Detail(Light.IsEmergency() ? Surface::Lantern : Surface::Bulb,
                {Wall.X + 12 * Facing, Wall.Y, Wall.Z}, {16, 18, 32});
         Plan.Lamps.push_back(Light);
     }
@@ -83,7 +83,7 @@ struct CathedralBuilder
             const double X = StartX + Direction * I * Going;
             const double Top = Z + (I + 1) * Rise;
             Detail(Surface::Step, {X + Direction * Going / 2, Y, Top - Rise / 2}, {Going, Width, Rise});
-            Detail(I % 3 == 0 ? Accent : Surface::Marker,
+            Detail(I % 3 == 0 ? Accent : Surface::Nosing,
                    {X + Direction * 2, Y, Top}, {4, Width - 12, 1});
         }
     }
@@ -244,7 +244,7 @@ struct CathedralBuilder
         {
             Detail(Surface::Iron, {X, 0, 900}, {5, 5, 820});
             Detail(Surface::Iron, {X, 0, 490}, {72, 72, 14});
-            Detail(Surface::Marker, {X, 0, 458}, {36, 36, 50});
+            Detail(Surface::Bulb, {X, 0, 458}, {36, 36, 50});
             Plan.Lamps.push_back({{X, 0, 394}, LampKind::NavePendant});
 
             for (double Offset : {-90.0, 90.0})
@@ -303,7 +303,7 @@ struct CathedralBuilder
         {
             const double Ceiling = Z == 0 ? 460 : 900;
             Detail(Surface::Iron, {1200, 740, Ceiling - 5}, {72, 36, 10});
-            Detail(Surface::Marker, {1200, 740, Ceiling - 16}, {64, 26, 12});
+            Detail(Surface::Bulb, {1200, 740, Ceiling - 16}, {64, 26, 12});
             Plan.Lamps.push_back({{1200, 740, Ceiling - 92}, LampKind::Work});
             Detail(Surface::Iron, {1200, 955, Z + 96}, {26, 10, 42});
             Detail(Surface::Lantern, {1200, 942, Z + 96}, {18, 16, 32});

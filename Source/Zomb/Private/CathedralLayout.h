@@ -14,7 +14,7 @@ struct Point
 
 enum class Surface
 {
-    Floor, Wall, Trim, Step, Rail, Marker, West, East, Supply, Lantern, Window, Iron
+    Floor, Wall, Trim, Step, Rail, Marker, West, East, Supply, Lantern, Window, Iron, Bulb, Nosing
 };
 
 struct Block

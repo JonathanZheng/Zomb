@@ -50,6 +50,11 @@ void AZombPlayer::BeginPlay()
     Plank = Scene.Part(Camera, {34, -23, -20}, {67, 8, 10}, {237, 168, 78});
     Plank->SetRelativeRotation(FRotator(5, 8, 0));
     Plank->SetVisibility(false);
+    // There is no body to cast a matching shadow.
+    for (auto* Held : {Pistol.Get(), Axe.Get()})
+        for (auto& Piece : Held->GetAttachChildren())
+            CastChecked<UStaticMeshComponent>(Piece)->SetCastShadow(false);
+    Plank->SetCastShadow(false);
     Axe->SetVisibility(false, true);
 }
 

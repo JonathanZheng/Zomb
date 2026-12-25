@@ -312,9 +312,9 @@ bool FZombWorldSmoke::RunTest(const FString& Parameters)
                 TestTrue(TEXT("Full emergency coverage"), Light->AttenuationRadius == Zomb::Lamp::EmergencyRadius &&
                          Light->LightFalloffExponent == 2.f);
         }
-        // Two window shafts never change. Power adds ten work lamps to the stair
-        // and exterior lights. An outage lights all eleven emergency lamps.
-        TestEqual(TEXT("Visible cathedral lights"), Visible, bPowered ? 16 : 13);
+        // Power runs ten work lamps beside the four stair and exterior lights.
+        // An outage runs all eleven emergency lamps and two window shafts.
+        TestEqual(TEXT("Visible cathedral lights"), Visible, bPowered ? 14 : 13);
     };
     CheckLights(true);
     Mode->ToggleLights();

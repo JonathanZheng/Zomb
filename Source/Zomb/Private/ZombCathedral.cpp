@@ -219,7 +219,7 @@ UPointLightComponent* AZombCathedral::AddLamp(const Zomb::Lamp& Lamp)
         Light->SetIntensity(1.6f);
         Light->SetCastShadows(!bFill);
         if (bFill)
-            EmergencyFill.Add(Light);
+            OutageLights.Add(Light);
     }
     else
     {
@@ -255,6 +255,7 @@ void AZombCathedral::AddWindowLight(FVector From, FVector To, float HalfAngle, f
     Light->SetInnerConeAngle(HalfAngle * 0.4f);
     Light->SetVolumetricScatteringIntensity(3.f);
     Light->RegisterComponent();
+    OutageLights.Add(Light);
 }
 
 void AZombCathedral::AddAir()
@@ -444,9 +445,10 @@ void AZombCathedral::SetWorkLights(bool bEnabled)
         Light->SetVisibility(bEnabled);
     Bulbs->SetScalarParameterValue(TEXT("Glow"), bEnabled ? BulbGlow : 0.f);
 
-    // Under the work lamps the interior lanterns only show their lit glass.
+    // The work lamps drown the window shafts, and under them the interior
+    // lanterns only show their lit glass, so neither costs a light then.
     // Stair landings and exterior silhouettes always keep their full light.
-    for (auto& Light : EmergencyFill)
+    for (auto& Light : OutageLights)
         Light->SetVisibility(!bEnabled);
 }
 

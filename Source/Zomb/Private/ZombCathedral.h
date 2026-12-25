@@ -87,7 +87,7 @@ private:
     UPROPERTY()
     TArray<TObjectPtr<UPointLightComponent>> WorkLights;
     UPROPERTY()
-    TArray<TObjectPtr<UPointLightComponent>> EmergencyFill;
+    TArray<TObjectPtr<UPointLightComponent>> OutageLights;
     UPROPERTY()
     TArray<TObjectPtr<UStaticMeshComponent>> Planks;
     UPROPERTY()

@@ -51,6 +51,12 @@ AZombCathedral::AZombCathedral()
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Shape(TEXT("/Engine/BasicShapes/Cube.Cube"));
     static ConstructorHelpers::FObjectFinder<UMaterialInterface> Paint(
         TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> Board(TEXT("/Game/Oak/SM_OakBoard.SM_OakBoard"));
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> Left(TEXT("/Game/Oak/SM_OakBoard_Left.SM_OakBoard_Left"));
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> Right(TEXT("/Game/Oak/SM_OakBoard_Right.SM_OakBoard_Right"));
+    Oak = Board.Object;
+    OakLong = Left.Object;
+    OakShort = Right.Object;
     Cube = Shape.Object;
     BaseMaterial = Paint.Object;
 }
@@ -88,7 +94,7 @@ UStaticMeshComponent* AZombCathedral::Part(USceneComponent* Parent, FVector Cent
 
 bool AZombCathedral::Build()
 {
-    if (!Cube || !BaseMaterial)
+    if (!Cube || !BaseMaterial || !Oak || !OakLong || !OakShort)
         return false;
     using namespace Zomb;
     const auto& Layout = Cathedral();
@@ -204,13 +210,107 @@ void AZombCathedral::BuildDoor(FVector Base, bool bWest)
     for (int32 Y = -135; Y <= 135; Y += 30)
         Part(GetRootComponent(), Base + FVector(Outside * 16, Y, 247), {8, 6, 106}, IronColor, true);
     Part(GetRootComponent(), Base + FVector(Outside * 16, 0, 193), {9, 300, 10}, IronColor, true);
+    if (bWest)
+        for (double Y : {-130., 130.})
+            Part(GetRootComponent(), Base + FVector(-6, Y, 96), {7, 8, 192}, IronColor);
     for (int32 Index = 0; Index < 2; ++Index)
     {
-        auto* Board = Part(GetRootComponent(), Base + FVector(0, 0, Index == 0 ? 132 : 74),
-            {16, 300, 42}, PlankColor, true);
-        if (bWest)
-            Boards.Add(Board);
+        const FVector Center = Base + FVector(0, 0, Index == 0 ? 132 : 74);
+        const FVector Size(5, 300, 42);
+        if (!bWest)
+        {
+            Part(GetRootComponent(), Center, Size, PlankColor, true);
+            continue;
+        }
+
+        FWestBoard& Board = Boards.AddDefaulted_GetRef();
+        const auto HitBox = [&](USceneComponent* Parent, FVector Middle, FVector Extent)
+        {
+            auto* Box = NewObject<UBoxComponent>(this);
+            Box->SetupAttachment(Parent);
+            Box->SetRelativeLocation(Middle);
+            Box->SetBoxExtent(Extent);
+            Box->SetCollisionObjectType(ECC_WorldDynamic);
+            Box->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+            Box->SetCollisionResponseToAllChannels(ECR_Ignore);
+            Box->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+            Box->SetGenerateOverlapEvents(false);
+            Box->RegisterComponent();
+            return Box;
+        };
+        Board.Hits = HitBox(GetRootComponent(), Center, Size / 2);
+
+        const auto Piece = [&](UStaticMesh* Shape)
+        {
+            auto* Mesh = NewObject<UStaticMeshComponent>(this);
+            Mesh->SetupAttachment(Board.Hits);
+            Mesh->SetStaticMesh(Shape);
+            Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Mesh->SetGenerateOverlapEvents(false);
+            Mesh->SetCastShadow(false);
+            Mesh->RegisterComponent();
+            return Mesh;
+        };
+        Board.Whole = Piece(Oak);
+        Board.Long = Piece(OakLong);
+        Board.Short = Piece(OakShort);
+        // Each half is hit where it sags. The pieces meet 180 cm along the board.
+        Board.LongHits = HitBox(Board.Long, {0, -70.4, 0}, {2.5, 90, 21});
+        Board.ShortHits = HitBox(Board.Short, {0, 39.9, -.35}, {2.5, 60, 21});
+        Board.Nail = Part(Board.Hits, FVector::ZeroVector, {1, 2.4, 2.4}, IronColor);
+        Board.LooseNail = Part(Board.Hits, FVector::ZeroVector, {1, 2.4, 2.4}, IronColor);
     }
+}
+
+void AZombCathedral::SyncBoard(int32 Index, const Zomb::EncounterState& State)
+{
+    auto& Board = Boards[Index];
+    const int32 Health = State.Boards[Index];
+    if (LastBoards[Index] != Health)
+    {
+        if (LastBoards[Index] == 0 && Health > 0)
+            Board.bReverse = !Board.bReverse;
+        Board.BrokenAt = Health > 0 ? -1 : State.ElapsedUs;
+        const auto Query = [](bool bOn) { return bOn ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision; };
+        const bool bTorn = Health > 0 && Health <= 30;
+        Board.Hits->SetCollisionEnabled(Query(Health > 30));
+        Board.LongHits->SetCollisionEnabled(Query(bTorn));
+        Board.ShortHits->SetCollisionEnabled(Query(bTorn));
+        Board.Whole->SetVisibility(Health > 30);
+        Board.Long->SetVisibility(Health <= 30);
+        Board.Short->SetVisibility(Health <= 30);
+        Board.Whole->SetRelativeRotation(FRotator(0, Board.bReverse ? 180 : 0, 0));
+    }
+    else if (Board.BrokenAt < 0)
+        return;
+
+    // The FBX pivots are at the two nail holes. A turn about Z swaps ends
+    // and shows the other face without mirroring the wood.
+    const double Side = Board.bReverse ? -1 : 1;
+    const double Yaw = Board.bReverse ? 180 : 0;
+    const double T = Health > 0 ? 0 : FMath::Clamp((State.ElapsedUs - Board.BrokenAt) / 550000.0, 0., 1.);
+    const double Fall = T * T;
+    const double Swing = FMath::InterpEaseInOut(0., 1., T, 2.);
+    const double Height = Board.Hits->GetRelativeLocation().Z;
+    // The lower fragment hits the floor sooner. Leave the torn tip just above the stone.
+    const double Angle = Index == 0 ? 86 : 33;
+    Board.Short->SetRelativeLocationAndRotation({Swing * (Index == 0 ? 7 : 0), -129.9 * Side, .35},
+        FRotator(0, Yaw - Side * 4 * (1 - Swing), FMath::Lerp(7., Angle, Swing)));
+    // The holes leave the rear face slightly off the pivots.
+    Board.Nail->SetRelativeLocation(Board.Short->GetRelativeLocation()
+        + (Board.bReverse ? FVector(2.8, -1.3, -.45) : FVector(2.8, 0, 0)));
+    Board.LooseNail->SetRelativeLocation(Board.bReverse ? FVector(2.8, -130.7, -.45) : FVector(2.8, 130.4, 0));
+    Board.LooseNail->SetVisibility(Health > 0);
+    // Drop the long piece along the wall, outside the approach lane.
+    const FVector Start(0, 130.4 * Side, 0);
+    // A single replacement can put both long ends on the same side.
+    const bool bStacked = Index == 1 && State.Boards[0] == 0 && Boards[0].bReverse == Board.bReverse;
+    const FVector End(42, 178 * Side, (bStacked ? 7.8 : 2.6) - Height);
+    Board.Long->SetRelativeLocationAndRotation(
+        FVector(FMath::Lerp(Start.X, End.X, T), FMath::Lerp(Start.Y, End.Y, T), End.Z * Fall),
+        FRotator(90 * T, FMath::Lerp(Yaw, 90., T), -3 * (1 - T)));
+    if (T >= 1)
+        Board.BrokenAt = -1;
 }
 
 void AZombCathedral::ResetPlanks()
@@ -218,6 +318,8 @@ void AZombCathedral::ResetPlanks()
     const auto& Layout = Zomb::Cathedral();
     for (int32 I = 0; I < 2; ++I)
     {
+        LastBoards[I] = -1;
+        Boards[I].bReverse = I == 1;
         DropAt(I, Zomb::World(Layout.WestPlanks[I]));
         DropAt(2 + I, Zomb::World(Layout.BreakerPlanks[I]));
         DropAt(4 + I, Zomb::World(Layout.VestryPlanks[I]));
@@ -256,12 +358,7 @@ void AZombCathedral::Sync(const Zomb::EncounterState& State)
     for (int32 I = 0; I < 2; ++I)
     {
         CacheLids[I]->SetVisibility(State.Planks[2 + I * 2] == PlankState::Stored);
-        const int32 Health = State.Boards[I];
-        if (LastBoards[I] == Health)
-            continue;
-        Boards[I]->SetVisibility(Health > 0);
-        Boards[I]->SetCollisionEnabled(Health > 0 ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
-        Tint(Boards[I], Health > 30 ? PlankColor : FColor(206, 83, 55));
+        SyncBoard(I, State);
     }
     if (LastBoards[1] != State.Boards[1])
         WestBlocker->SetCollisionResponseToChannel(ECC_GameTraceChannel1,

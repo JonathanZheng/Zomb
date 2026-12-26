@@ -1,11 +1,14 @@
 #include "ZombCathedral.h"
 
 #include "Components/BoxComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/StaticMesh.h"
+#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
@@ -16,10 +19,27 @@ const FColor PlankColor(237, 168, 78);
 const FColor SupplyColor(124, 220, 154);
 const FColor IronColor(54, 67, 75);
 
-void SetLanternRange(UPointLightComponent& Light, bool bLocal)
+// Emission of the visible sources, as a multiple of their tint.
+constexpr float BulbGlow = 7;
+constexpr float LanternGlow = 2;
+const FLinearColor NightColor(0.42f, 0.62f, 1.f);
+
+// Lanterns run brightly on mains power and drop to a battery in an outage.
+constexpr float MainsLantern = 2.8f;
+constexpr float BatteryLantern = 1;
+constexpr float BatteryGlow = 1.2f;
+
+float SurfaceGlow(Zomb::Surface Kind)
 {
-    Light.SetAttenuationRadius(bLocal ? 510.f : Zomb::Lamp::EmergencyRadius);
-    Light.SetLightFalloffExponent(bLocal ? 0.8f : 2.f);
+    using Zomb::Surface;
+    switch (Kind)
+    {
+    case Surface::Bulb:    return BulbGlow;
+    case Surface::Lantern: return LanternGlow;
+    case Surface::Window:  return 0.15f;
+    case Surface::Nosing:  return 0.05f; // Photoluminescent strips.
+    default:               return 0;
+    }
 }
 
 FColor SurfaceTint(Zomb::Surface Kind)
@@ -36,9 +56,11 @@ FColor SurfaceTint(Zomb::Surface Kind)
     case Surface::West:    return {225, 130, 66};
     case Surface::East:    return {53, 182, 210};
     case Surface::Supply:  return SupplyColor;
-    case Surface::Lantern: return {255, 211, 122};
-    case Surface::Window:  return {160, 207, 238};
+    case Surface::Lantern: return {255, 188, 98};
+    case Surface::Window:  return {150, 170, 198};
     case Surface::Iron:    return IronColor;
+    case Surface::Bulb:    return {255, 224, 178};
+    case Surface::Nosing:  return {242, 226, 176};
     }
     return FColor::White;
 }
@@ -54,6 +76,8 @@ AZombCathedral::AZombCathedral()
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Board(TEXT("/Game/Oak/SM_OakBoard.SM_OakBoard"));
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Left(TEXT("/Game/Oak/SM_OakBoard_Left.SM_OakBoard_Left"));
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Right(TEXT("/Game/Oak/SM_OakBoard_Right.SM_OakBoard_Right"));
+    static ConstructorHelpers::FObjectFinder<UMaterialInterface> Lit(TEXT("/Game/Light/M_Glow.M_Glow"));
+    GlowMaterial = Lit.Object;
     Oak = Board.Object;
     OakLong = Left.Object;
     OakShort = Right.Object;
@@ -72,6 +96,14 @@ void AZombCathedral::Tint(UStaticMeshComponent* Mesh, FColor Color)
     Mesh->SetMaterial(0, Material);
 }
 
+UMaterialInstanceDynamic* AZombCathedral::Glow(FColor Color, float Strength)
+{
+    auto* Material = UMaterialInstanceDynamic::Create(GlowMaterial, this);
+    Material->SetVectorParameterValue(TEXT("Color"), FLinearColor::FromSRGBColor(Color));
+    Material->SetScalarParameterValue(TEXT("Glow"), Strength);
+    return Material;
+}
+
 UStaticMeshComponent* AZombCathedral::Part(USceneComponent* Parent, FVector Center, FVector Size,
                                          FColor Color, bool bHitTest)
 {
@@ -86,7 +118,6 @@ UStaticMeshComponent* AZombCathedral::Part(USceneComponent* Parent, FVector Cent
     Mesh->SetCollisionResponseToAllChannels(ECR_Ignore);
     Mesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
     Mesh->SetGenerateOverlapEvents(false);
-    Mesh->SetCastShadow(false);
     Tint(Mesh, Color);
     Mesh->RegisterComponent();
     return Mesh;
@@ -94,7 +125,7 @@ UStaticMeshComponent* AZombCathedral::Part(USceneComponent* Parent, FVector Cent
 
 bool AZombCathedral::Build()
 {
-    if (!Cube || !BaseMaterial || !Oak || !OakLong || !OakShort)
+    if (!Cube || !BaseMaterial || !GlowMaterial || !Oak || !OakLong || !OakShort)
         return false;
     using namespace Zomb;
     const auto& Layout = Cathedral();
@@ -115,8 +146,18 @@ bool AZombCathedral::Build()
             Batch->SetCollisionResponseToAllChannels(ECR_Block);
             Batch->SetCollisionEnabled(Item.Solid ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
             Batch->SetGenerateOverlapEvents(false);
-            Batch->SetCastShadow(false);
-            Tint(Batch, SurfaceTint(Item.Kind));
+            if (const float Strength = SurfaceGlow(Item.Kind); Strength > 0)
+            {
+                // A light sits inside or beside each of these, so none may block it.
+                Batch->SetCastShadow(false);
+                Batch->SetMaterial(0, Glow(SurfaceTint(Item.Kind), Strength));
+                if (Item.Kind == Surface::Bulb)
+                    Bulbs = CastChecked<UMaterialInstanceDynamic>(Batch->GetMaterial(0));
+                if (Item.Kind == Surface::Lantern)
+                    LanternGlass = CastChecked<UMaterialInstanceDynamic>(Batch->GetMaterial(0));
+            }
+            else
+                Tint(Batch, SurfaceTint(Item.Kind));
         }
         Batch->AddInstance(FTransform(FRotator(Item.Pitch, Item.Yaw, Item.Roll),
             World(Item.Center), World(Item.Size) / 100.0), false);
@@ -137,7 +178,21 @@ bool AZombCathedral::Build()
         Text->RegisterComponent();
     }
     for (const Lamp& Light : Layout.Lamps)
-        AddLamp(Light);
+    {
+        auto* Source = AddLamp(Light);
+        if (Light.Kind == LampKind::Emergency)
+            Lanterns.Add(Source);
+    }
+    // Night sky through the north lancets and the east gable. The south aisle
+    // has no windows, so its lanterns and bounced light carry an outage.
+    // The glowing panes give the soft part. Two shafts give it direction.
+    AddOutageSpot({1500, -462, 700}, {1050, 330, 0}, 32, 1500, NightColor, 2.f);
+    // Narrow enough to miss the stair doors, where it would stripe the treads.
+    AddOutageSpot({Layout.SideGate.X - 20, -164, 860}, {0, 0, 100}, 6.5f, 3000, NightColor, 1.7f);
+    // The hooded lamp over the breaker keeps the one goal of an outage in sight.
+    const FVector Panel = World(Layout.Breaker) + FVector(90, 0, 0);
+    AddOutageSpot(Panel + FVector(-62, 0, 286), Panel + FVector(0, 0, 130), 55, 420, FLinearColor(0.85f, 1.f, 0.78f), 1.3f);
+    AddAir();
 
     BuildDoor(World(Layout.WestDoor), true);
     BuildDoor(World(Layout.SideGate), false);
@@ -150,39 +205,84 @@ bool AZombCathedral::Build()
     for (int32 Id = 0; Id < 6; ++Id)
         Planks.Add(Part(GetRootComponent(), FVector::ZeroVector, {120, 24, 7}, PlankColor));
     ResetPlanks();
+    SetWorkLights(true);
+
+    // The medium tier is the lighting this map is designed and timed for. Saved
+    // settings from earlier builds ask for the much slower epic tier. A value
+    // set by code outranks game settings, so a graphics menu must replace this.
+    if (auto* Tier = IConsoleManager::Get().FindConsoleVariable(TEXT("sg.GlobalIlluminationQuality")))
+        Tier->Set(1, ECVF_SetByCode);
     return true;
 }
 
-void AZombCathedral::AddLamp(const Zomb::Lamp& Lamp)
+UPointLightComponent* AZombCathedral::AddLamp(const Zomb::Lamp& Lamp)
 {
-    const bool bEmergency = Lamp.IsEmergency();
-    auto* Light = NewObject<UPointLightComponent>(this);
+    using Zomb::LampKind;
+    // The iron cap of a pendant only lets light down. Bounce shows the vault.
+    const bool bPendant = Lamp.Kind == LampKind::NavePendant;
+    auto* Light = bPendant ? NewObject<USpotLightComponent>(this) : NewObject<UPointLightComponent>(this);
     Light->SetupAttachment(GetRootComponent());
-    Light->SetRelativeLocation(Zomb::World(Lamp.Center));
+    Light->SetRelativeLocationAndRotation(Zomb::World(Lamp.Center), FRotator(bPendant ? -90 : 0, 0, 0));
     Light->SetMobility(EComponentMobility::Movable);
-    Light->SetCastShadows(false);
-    Light->SetLightColor(bEmergency ? FLinearColor(0.52f, 0.72f, 1.f) : FLinearColor(1.f, 0.83f, 0.65f));
-
     Light->SetUseInverseSquaredFalloff(false);
-    if (bEmergency)
+    if (Lamp.IsEmergency())
     {
-        const bool bFill = Lamp.Kind == Zomb::LampKind::EmergencyFill;
-        SetLanternRange(*Light, bFill);
-        Light->SetIntensity(1.35f);
-        if (bFill)
-            EmergencyFill.Add(Light);
+        Light->SetLightColor(FLinearColor(1.f, 0.6f, 0.3f));
+        Light->SetAttenuationRadius(Zomb::Lamp::EmergencyRadius);
+        Light->SetLightFalloffExponent(2.f);
+        Light->SetIntensity(BatteryLantern);
+        Light->SetCastShadows(Lamp.Kind == LampKind::Emergency || Lamp.ByStair);
+        if (Lamp.Kind == LampKind::EmergencyFill)
+            OutageLights.Add(Light);
     }
     else
     {
-        // Longer throws preserve the ribs above the nave. Gentler falloff
-        // maintains the pools on the floor with less spill into adjacent bays.
-        const bool bPendant = Lamp.Kind == Zomb::LampKind::NavePendant;
-        Light->SetAttenuationRadius(bPendant ? 870.f : 760.f);
-        Light->SetLightFalloffExponent(bPendant ? 1.25f : 0.95f);
-        Light->SetIntensity(bPendant ? 3.6f : 3.8f);
+        // The pendants throw the moving shadows. Bounce fills between the pools.
+        if (auto* Shade = Cast<USpotLightComponent>(Light))
+        {
+            Shade->SetOuterConeAngle(76.f);
+            Shade->SetInnerConeAngle(45.f);
+        }
+        Light->SetLightColor(FLinearColor(1.f, 0.76f, 0.5f));
+        Light->SetAttenuationRadius(bPendant ? 800.f : 620.f);
+        Light->SetLightFalloffExponent(bPendant ? 1.6f : 1.4f);
+        Light->SetIntensity(bPendant ? 2.7f : 2.3f);
+        Light->SetCastShadows(bPendant);
         WorkLights.Add(Light);
     }
     Light->RegisterComponent();
+    return Light;
+}
+
+void AZombCathedral::AddOutageSpot(FVector From, FVector To, float HalfAngle, float Reach,
+                                   FLinearColor Color, float Intensity)
+{
+    auto* Light = NewObject<USpotLightComponent>(this);
+    Light->SetupAttachment(GetRootComponent());
+    Light->SetRelativeLocationAndRotation(From, (To - From).Rotation());
+    Light->SetMobility(EComponentMobility::Movable);
+    Light->SetUseInverseSquaredFalloff(false);
+    Light->SetLightColor(Color);
+    Light->SetIntensity(Intensity);
+    Light->SetLightFalloffExponent(1.f);
+    Light->SetAttenuationRadius(Reach);
+    Light->SetOuterConeAngle(HalfAngle);
+    Light->SetInnerConeAngle(HalfAngle * 0.4f);
+    Light->SetVolumetricScatteringIntensity(12.f);
+    Light->RegisterComponent();
+    OutageLights.Add(Light);
+}
+
+void AZombCathedral::AddAir()
+{
+    auto* Haze = NewObject<UExponentialHeightFogComponent>(this);
+    Haze->SetupAttachment(GetRootComponent());
+    Haze->SetFogDensity(0.03f);
+    Haze->SetFogHeightFalloff(0.05f);
+    Haze->SetFogInscatteringColor(FLinearColor::Black);
+    Haze->SetVolumetricFog(true);
+    Haze->SetVolumetricFogDistance(3500.f);
+    Haze->RegisterComponent();
 }
 
 void AZombCathedral::BuildDoor(FVector Base, bool bWest)
@@ -206,7 +306,9 @@ void AZombCathedral::BuildDoor(FVector Base, bool bWest)
     const double Outside = bWest ? -1.0 : 1.0;
     // Separate the approaching silhouettes from the back wall in both
     // lighting states, even with the unlit exterior of the empty map.
-    AddLamp({Zomb::Position(Base + FVector(Outside * 740, 0, 250)), Zomb::LampKind::Emergency});
+    auto* Night = AddLamp({Zomb::Position(Base + FVector(Outside * 740, 0, 250)), Zomb::LampKind::Emergency});
+    Night->SetLightColor(NightColor);
+    Night->SetIntensity(3.f);
     for (int32 Y = -135; Y <= 135; Y += 30)
         Part(GetRootComponent(), Base + FVector(Outside * 16, Y, 247), {8, 6, 106}, IronColor, true);
     Part(GetRootComponent(), Base + FVector(Outside * 16, 0, 193), {9, 300, 10}, IronColor, true);
@@ -247,7 +349,6 @@ void AZombCathedral::BuildDoor(FVector Base, bool bWest)
             Mesh->SetStaticMesh(Shape);
             Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
             Mesh->SetGenerateOverlapEvents(false);
-            Mesh->SetCastShadow(false);
             Mesh->RegisterComponent();
             return Mesh;
         };
@@ -340,11 +441,15 @@ void AZombCathedral::SetWorkLights(bool bEnabled)
 {
     for (auto& Light : WorkLights)
         Light->SetVisibility(bEnabled);
+    Bulbs->SetScalarParameterValue(TEXT("Glow"), bEnabled ? BulbGlow : 0.f);
 
-    // In an outage the interior lanterns cover the full route again.
-    // Stair landings and exterior silhouettes always keep their full light.
-    for (auto& Light : EmergencyFill)
-        SetLanternRange(*Light, bEnabled);
+    // The stairs and the gallery ends have no work lamp, so their lanterns
+    // carry both states. Work lamps drown the rest, which costs no light then.
+    for (auto& Light : Lanterns)
+        Light->SetIntensity(bEnabled ? MainsLantern : BatteryLantern);
+    LanternGlass->SetScalarParameterValue(TEXT("Glow"), bEnabled ? LanternGlow : BatteryGlow);
+    for (auto& Light : OutageLights)
+        Light->SetVisibility(!bEnabled);
 }
 
 void AZombCathedral::Sync(const Zomb::EncounterState& State)

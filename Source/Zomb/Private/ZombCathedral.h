@@ -69,18 +69,29 @@ public:
 private:
     void BuildDoor(FVector Base, bool bWest);
     void SyncBoard(int32 Index, const Zomb::EncounterState& State);
-    void AddLamp(const Zomb::Lamp& Lamp);
+    UPointLightComponent* AddLamp(const Zomb::Lamp& Lamp);
+    void AddOutageSpot(FVector From, FVector To, float HalfAngle, float Reach, FLinearColor Color, float Intensity);
+    void AddAir();
+    UMaterialInstanceDynamic* Glow(FColor Color, float Strength);
 
     UPROPERTY()
     TObjectPtr<UStaticMesh> Cube;
     UPROPERTY()
     TObjectPtr<UMaterialInterface> BaseMaterial;
     UPROPERTY()
+    TObjectPtr<UMaterialInterface> GlowMaterial;
+    UPROPERTY()
+    TObjectPtr<UMaterialInstanceDynamic> Bulbs;
+    UPROPERTY()
+    TObjectPtr<UMaterialInstanceDynamic> LanternGlass;
+    UPROPERTY()
     TMap<FColor, TObjectPtr<UMaterialInstanceDynamic>> Materials;
     UPROPERTY()
     TArray<TObjectPtr<UPointLightComponent>> WorkLights;
     UPROPERTY()
-    TArray<TObjectPtr<UPointLightComponent>> EmergencyFill;
+    TArray<TObjectPtr<UPointLightComponent>> Lanterns;
+    UPROPERTY()
+    TArray<TObjectPtr<UPointLightComponent>> OutageLights;
     UPROPERTY()
     TArray<TObjectPtr<UStaticMeshComponent>> Planks;
     UPROPERTY()

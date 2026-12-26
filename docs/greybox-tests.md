@@ -145,6 +145,8 @@ The provisional goal is p95 at or below 16.67 ms on every pass. Investigate game
 
 ### Cathedral lamp cost
 
+These lamp settings came before the [current lighting](technical.md#lighting-approach). The numbers stay as a record of what lamps cost.
+
 The Mac switched to AC before the lamp tests. All timed lamp launches used AC with Low Power Mode off, an Apple M3 with 16 GB, UE 5.9.0 Development (CL 61469031) and the mounted Mac pak. Output was 2880 × 1864 offscreen with the project at 100% screen percentage unless stated. Compare within this session. The earlier battery result used different power and cooling conditions.
 
 The scene contains ten warm work lamps and eleven cool emergency lamps, including the two outside the doors. All are movable point lights with shadows off. In one diagnostic launch, an 8 s warm-up preceded five 6 s passes of the same route with 1.5 s to settle before each. GPU times weight half-second path bins equally.

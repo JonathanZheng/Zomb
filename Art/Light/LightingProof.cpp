@@ -7,10 +7,12 @@
 #include "Camera/CameraComponent.h"
 #include "CathedralLayout.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/DirectionalLightComponent.h"
 #include "Components/SphereReflectionCaptureComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "DynamicRHI.h"
 #include "Engine/Engine.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/HUD.h"
@@ -78,6 +80,7 @@ class FLightingPlan final : public IAutomationLatentCommand
     TArray<FString> Lines;
     int32 Line = 0;
     ACameraActor* Camera = nullptr;
+    UDirectionalLightComponent* Key = nullptr;
     TMap<FString, TArray<TWeakObjectPtr<UActorComponent>>> Groups;
     int32 Wait = 0;
     FString Pending;
@@ -267,7 +270,7 @@ public:
             }
             return false;
         }
-        if (Verb == TEXT("clip"))
+        if (Verb == TEXT("clip") || Verb == TEXT("ashlar"))
         {
             // clip <name> <frames per second> <start> <end>
             const double Time = Num(3) + Frame / Num(2);
@@ -283,6 +286,12 @@ public:
             FVector Eye;
             FRotator Aim;
             Along(Time, Eye, Aim);
+            if (Verb == TEXT("ashlar"))
+            {
+                const double T = Time / 4.;
+                Eye = FVector(180 + 650 * T, -415 + 357 * FMath::Square(FMath::Sin(PI * T)), 142);
+                Aim = FRotator(0, -90 + 27 * FMath::Sin(2 * PI * T), 0);
+            }
             Look(Eye, Aim);
             FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("%s_%04d.png"), *Words[1], Frame++), false, false);
             return false;
@@ -312,6 +321,28 @@ public:
             if (auto* Toggle = CastField<FBoolProperty>(Type->FindPropertyByName(*(TEXT("bOverride_") + Words[1]))))
                 Toggle->SetPropertyValue_InContainer(&Look, true);
             Type->FindPropertyByName(*Words[1])->ImportText_InContainer(*Words[2], &Look, nullptr, PPF_None);
+        }
+        else if (Verb == TEXT("isolate"))
+        {
+            // Final studio pass only. Leave just the west lift in the scene.
+            TArray<USceneComponent*> Parts;
+            Scene.GetComponents(Parts);
+            for (auto* Part : Parts)
+            {
+                auto* Mesh = Cast<UStaticMeshComponent>(Part);
+                if (Mesh && Mesh->GetStaticMesh() && Mesh->GetStaticMesh()->GetName() == TEXT("SM_Caen_00"))
+                    continue;
+                if (Part != Scene.GetRootComponent())
+                    Part->SetVisibility(false);
+            }
+            Key = NewObject<UDirectionalLightComponent>(&Scene);
+            Key->SetMobility(EComponentMobility::Movable);
+            Key->RegisterComponent();
+        }
+        else if (Verb == TEXT("sun") && Key)
+        {
+            Key->SetWorldRotation(FRotator(Num(1), Num(2), 0));
+            Key->SetIntensity(Num(3));
         }
         else if (Verb == TEXT("spot"))
         {

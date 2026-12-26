@@ -46,9 +46,9 @@ def mesh_lods(mesh):
 def material():
     lib = u.MaterialEditingLibrary
     path = folder + "/M_Caen"
-    mat = (assets.load_asset(path) if assets.does_asset_exist(path)
-           else tools.create_asset("M_Caen", folder, u.Material, u.MaterialFactoryNew()))
-    lib.delete_all_material_expressions(mat)
+    if assets.does_asset_exist(path):
+        raise RuntimeError("Move Content/Caen out of the project before starting the commandlet.")
+    mat = tools.create_asset("M_Caen", folder, u.Material, u.MaterialFactoryNew())
 
     def node(kind, **kwargs):
         return put(lib.create_material_expression(mat, getattr(u, "MaterialExpression"+kind)), **kwargs)
@@ -89,10 +89,18 @@ def material():
     orm = texture("T_Caen_ORM", "MASKS", "MASKS")
     glaze = texture("T_Caen_Patina", "MASKS", "MASKS")
     wire(node("TextureCoordinate", coordinate_index=1), glaze, "UVs")
-    output(mul(base, mul((glaze, "R"), 2)), "BASE_COLOR")
+    fines = node("ComponentMask", r=True, g=False, b=False, a=False)
+    wire(node("TextureCoordinate", coordinate_index=2), fines, "")
+    output(mul(base, mul((glaze, "R"), mul(2, fines))), "BASE_COLOR")
     output(math("Add", (orm, "G"), sub((glaze, "G"), .5)), "ROUGHNESS")
     output(orm, "AMBIENT_OCCLUSION", "R")
-    output(normal, "NORMAL")
+    soften = node("LinearInterpolate")
+    wire(node("Constant3Vector", constant=u.LinearColor(0, 0, 1, 1)), soften, "A")
+    wire(normal, soften, "B")
+    wire(.68, soften, "Alpha")
+    direction = node("Normalize")
+    wire(soften, direction, "")
+    output(direction, "NORMAL")
     lib.layout_material_expressions(mat)
     assert assets.save_loaded_asset(mat, False)
     return mat

@@ -1,6 +1,6 @@
 """Headless Blender source. Bake mesh exports in Saved/Stone and render the first lift."""
 from pathlib import Path
-from math import sin, cos, exp, ceil
+from math import sin, cos, ceil
 from random import Random
 import sys
 
@@ -24,12 +24,14 @@ class Bay:
         self.origin = (bay * 600, lift * 230)
         self.rng = Random(300 + lift * 4 + bay)
         self.vertices, self.faces, self.offsets = [], [], []
+        self.fines = []
         for key, a, b, low, high in blocks(lift, bay):
             self.block(key, a, b, low, high)
 
-    def point(self, x, depth, z):
+    def point(self, x, depth, z, fines=.58):
         self.vertices.append(((x-self.origin[0]) / 100, depth / 100, (z-self.origin[1]) / 100))
         self.offsets.append(self.offset)
+        self.fines.append(fines)
         return len(self.vertices) - 1
 
     def slab(self, front, back):
@@ -67,9 +69,10 @@ class Bay:
             n = ceil((w-2) / step)
             values = [.21] + [1 + (w-2)*i/n for i in range(n+1)] + [w-.21]
             if special:
-                values = [.2] + list(range(1, 19)) + [v for v in values if v > 18.6]
+                values = [.2] + [i * .45 for i in range(2, 41)] + [v for v in values if v > 18.6]
             return values
 
+        fracture = Random(142)
         front, back = [], []
         for v in reversed(samples(high-low, hero)):
             f, g = [], []
@@ -82,12 +85,19 @@ class Bay:
                 d = face + r(0, .045)
                 if edge < .3:
                     d += r(.02, .22) + r(0, 1.15) * self.rng.random() ** 12
+                # Fines accumulate at the lips and into exposed pores in the break.
+                fines = 1 if edge > .3 else fracture.uniform(.66, .94)
                 if hero and u < 18 and v < 15:
-                    t = 1 - (u/17)**1.3 - (v/13)**1.1 + r(-.06, .06)
+                    if edge > .3:
+                        x += fracture.uniform(-.155, .155)
+                        z += fracture.uniform(-.155, .155)
+                    t = 1 - ((x-a)/17)**1.35 - ((high-z)/13)**1.15
+                    t += .043 * sin(x*1.3+z*.45) + fracture.uniform(-.038, .038)
                     if t > 0:
-                        d = min(2.6, 2.9 * t ** .65 + r(-.23, .23))
-                f.append(self.point(x, max(0, d), z))
-                g.append(self.point(x, 32 if edge > .3 else 31.86, z))
+                        d = min(2.6, 2.78 * t ** .69 + .105*sin(3*x+z) + r(-.085, .085))
+                        fines *= 1 - .39 * t
+                f.append(self.point(x, max(0, d), z, fines))
+                g.append(self.point(x, 32 if edge > .3 else 31.86, z, 1))
             front.append(f)
             back.append(g)
         self.slab(front, back)
@@ -103,8 +113,11 @@ class Bay:
         assert min(f.calc_area() for f in bm.faces) > 1e-10
         bm.to_mesh(mesh)
         bm.free()
+        mesh.shade_smooth()
+        mesh.set_sharp_from_angle(angle=.79)
         uv = mesh.uv_layers.new(name="Quarry")
         glaze = mesh.uv_layers.new(name="Wall")
+        fines = mesh.uv_layers.new(name="Fines")
         for face in mesh.polygons:
             side = max(range(3), key=lambda i: abs(face.normal[i]))
             for j in face.loop_indices:
@@ -114,6 +127,7 @@ class Bay:
                 s, t = [(d, z), (x, z), (x, d)][side]
                 uv.data[j].uv = ((s*cos(angle)-t*sin(angle))/2.048+du,
                                  (t*cos(angle)+s*sin(angle))/2.048+dv)
+                fines.data[j].uv = (self.fines[i], 0)
                 glaze.data[j].uv = ((x+self.origin[0]/100)/24, (z+self.origin[1]/100)/13.8)
         mesh.uv_layers.active_index = 0
         obj = bpy.data.objects.new(name, mesh)

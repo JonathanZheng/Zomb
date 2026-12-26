@@ -43,7 +43,11 @@ def material():
     gain = node("VectorMath")
     gain.operation = "SCALE"
     wire(texture("BC"), gain.inputs[0])
-    wire(calc("MULTIPLY", glaze[0], 2.), gain.inputs["Scale"])
+    fines = node("UVMap")
+    fines.uv_map = "Fines"
+    axis = node("SeparateXYZ")
+    wire(fines.outputs[0], axis.inputs[0])
+    wire(calc("MULTIPLY", glaze[0], calc("MULTIPLY", axis.outputs[0], 2.)), gain.inputs["Scale"])
     wire(gain.outputs[0], bsdf.inputs["Base Color"])
     wire(calc("ADD", channels("ORM")[1], calc("SUBTRACT", glaze[1], .5)), bsdf.inputs["Roughness"])
     normal = channels("N")
@@ -51,6 +55,7 @@ def material():
     for i in range(3):
         wire(calc("ADD", calc("MULTIPLY", normal[i], -1.), 1.) if i == 1 else normal[i], xyz.inputs[i])
     bump = node("NormalMap")
+    bump.inputs["Strength"].default_value = .68
     wire(xyz.outputs[0], bump.inputs["Color"])
     wire(bump.outputs[0], bsdf.inputs["Normal"])
     return mat
@@ -68,6 +73,7 @@ scene.render.resolution_percentage = 100
 scene.render.threads_mode = "FIXED"
 scene.render.threads = 4
 scene.view_settings.view_transform = "Standard"
+scene.view_settings.exposure = .34
 scene.world = bpy.data.worlds.new("Grey")
 scene.world.color = (.19, .19, .19)
 camera = bpy.data.objects.new("Camera", bpy.data.cameras.new("Lens"))
@@ -88,3 +94,24 @@ for label, pitch, yaw, energy in [("neutral", -20, -65, 3.2), ("rake", -8, -11, 
         camera.location = eye
         scene.render.filepath = str(out / (label+suffix+".png"))
         bpy.ops.render.render(write_still=True)
+
+# Local equivalent of the work sconce, pendant and emergency fill. Blender
+# point lights have a different falloff law. Leave full GI to the engine.
+sun.hide_render = True
+camera.location = (3, -3, 1.15)
+for state, ambient, lights in [
+        ("front", (.085, .077, .065), [((.44, -1.25, 2.2), 245), ((3, -4.8, 3.94), 500)]),
+        ("dark", (.017, .018, .026), [((.44, -6.88, .86), 48)])]:
+    scene.world.color = ambient
+    points = []
+    for position, power in lights:
+        lamp = bpy.data.objects.new("Lamp", bpy.data.lights.new("Lamp", "POINT"))
+        scene.collection.objects.link(lamp)
+        lamp.location = position
+        lamp.data.energy = power
+        lamp.data.color = (1, .76, .5) if state == "front" else (1, .6, .3)
+        points.append(lamp)
+    scene.render.filepath = str(out / (state+".png"))
+    bpy.ops.render.render(write_still=True)
+    for lamp in points:
+        lamp.hide_render = True

@@ -1,6 +1,6 @@
 """Headless Blender source. Bake mesh exports in Saved/Stone and render the first lift."""
 from pathlib import Path
-from math import sin, cos, ceil
+from math import sin, cos, ceil, exp, hypot
 from random import Random
 import sys
 
@@ -20,6 +20,30 @@ scene.unit_settings.system = "METRIC"
 
 
 class Bay:
+    @staticmethod
+    def broken_lip(x, y):
+        """Depth and exposed fraction of the C4 B3 flake, in cm from its corner."""
+        def hollow(cx, cy, w, h):
+            return exp(-((x-cx)/w)**2 - ((y-cy)/h)**2)
+
+        # Uneven islands left by the fracture deflect the edge of the scoop.
+        margin = (13 - .76*x - y + .85*hollow(4, 10, 1.6, 2.4)
+                  - .74*hollow(7.4, 7.3, 1.2, 1.6) + .63*hollow(11, 5, 1.1, 1.6)
+                  - .64*hollow(14, 2.4, 1.5, .9))
+        wear = min(1., max(0., margin / 3.4))
+        wear = wear * wear * (3 - 2*wear)
+        # Ease down from the surviving left shoulder into a shallow hollow.
+        # A smooth minimum rolls it back up the sloping lip without a hard crease.
+        shoulder = .42 + .117*x
+        bed = .54 + .33*y
+        shoulder = .5*(shoulder + bed - hypot(shoulder-bed, .32))
+        lip = .37*margin
+        depth = .5*(shoulder + lip - hypot(shoulder-lip, .46))
+        depth += (.14*hollow(6.3, 3.6, 1.5, 1) - .12*hollow(4, 6, 1.2, 1.5)
+                  + .11*hollow(9.8, 1.8, .9, .7) - .1*hollow(2.1, 8, .8, 1.2)
+                  + .13*hollow(5.3, 8.5, .74, .65) + .12*hollow(12, 3.8, .7, .85))
+        return max(0., depth), wear
+
     def __init__(self, lift, bay):
         self.origin = (bay * 600, lift * 230)
         self.rng = Random(300 + lift * 4 + bay)
@@ -91,11 +115,18 @@ class Bay:
                     if edge > .3:
                         x += fracture.uniform(-.155, .155)
                         z += fracture.uniform(-.155, .155)
-                    t = 1 - ((x-a)/17)**1.35 - ((high-z)/13)**1.15
-                    t += .043 * sin(x*1.3+z*.45) + fracture.uniform(-.038, .038)
-                    if t > 0:
-                        d = min(2.6, 2.78 * t ** .69 + .105*sin(3*x+z) + r(-.085, .085))
-                        fines *= 1 - .39 * t
+                    # Preserve the original per-row random draws so all other
+                    # stones, including their texture offsets, stay identical.
+                    draws = (37, 35, 35, 34, 33, 34, 33, 30, 29, 29, 27, 26, 25, 25,
+                             25, 21, 18, 18, 18, 17, 17, 15, 11, 10, 9, 8, 5, 1)
+                    row = max(0, round(v/.45)-1)
+                    grain = fracture.uniform(-.012, .012)
+                    if row < len(draws) and u <= draws[row]*.45:
+                        self.rng.random()
+                    depth, wear = self.broken_lip(x-a, high-z)
+                    if depth > 0:
+                        d = depth + grain
+                        fines *= 1 - .31 * wear
                 f.append(self.point(x, max(0, d), z, fines))
                 g.append(self.point(x, 32 if edge > .3 else 31.86, z, 1))
             front.append(f)

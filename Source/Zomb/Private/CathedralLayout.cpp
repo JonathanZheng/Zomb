@@ -453,7 +453,7 @@ struct CathedralBuilder
         Plan.BreakerPlanks = {{{Length - 112, 830, 0}, {Length - 112, 896, 0}}};
 
         Mass(Surface::Floor, {0, -480, -40}, {Length, 960, 0});
-        Mass(Surface::Wall, {0, -512, 0}, {Length, -480, 1380});
+        Mass(Surface::Ashlar, {0, -512, 0}, {Length, -480, 1380});
         Mass(Surface::Wall, {0, 960, 0}, {Length, 992, 932});
         Mass(Surface::Wall, {0, 480, 900}, {Length, 960, 932});
         Mass(Surface::Wall, {0, 480, 932}, {Length, 512, 1380});

@@ -290,6 +290,15 @@ bool FZombWorldSmoke::RunTest(const FString& Parameters)
     TestTrue(TEXT("Facing the doors"), Player->GetControlRotation().Vector().X < -0.99);
     TestTrue(TEXT("Floor blocks movement"), World->LineTraceTestByObjectType(Player->AimOrigin(),
         Player->Feet() - FVector(0, 0, 15), FCollisionObjectQueryParams(ECC_WorldStatic)));
+    // Check the chipped block and both sides of each pier at player height.
+    for (double X : {180., 550., 650., 1150., 1250., 1750., 1850.})
+        for (ECollisionChannel Channel : {ECC_Pawn, ECC_Visibility, ECC_GameTraceChannel1})
+        {
+            FHitResult Hit;
+            const bool bHit = World->LineTraceSingleByChannel(Hit, {X, -460, 140}, {X, -520, 140}, Channel);
+            TestTrue(FString::Printf(TEXT("Nave wall blocks channel %d at X %.0f"), int32(Channel), X),
+                     bHit && FMath::IsNearlyEqual(Hit.ImpactPoint.Y, -480., .1));
+        }
     for (const auto& Link : Plan.Edges)
     {
         const auto A = Plan.Nodes[static_cast<std::size_t>(Link.From)];

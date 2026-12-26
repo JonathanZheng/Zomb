@@ -1,0 +1,8 @@
+wait 90
+exec r.ScreenPercentage 50
+power 1
+look 180 -415 142 0 -90 45 start
+ashlar lit 24 0 4
+power 0
+look 180 -415 142 0 -90 45 cut
+ashlar outage 24 0 4

@@ -48,6 +48,7 @@ FColor SurfaceTint(Zomb::Surface Kind)
     switch (Kind)
     {
     case Surface::Floor:   return {116, 124, 135};
+    case Surface::Ashlar:
     case Surface::Wall:    return {183, 187, 191};
     case Surface::Trim:    return {152, 159, 172};
     case Surface::Step:    return {137, 151, 161};
@@ -83,6 +84,13 @@ AZombCathedral::AZombCathedral()
     OakShort = Right.Object;
     Cube = Shape.Object;
     BaseMaterial = Paint.Object;
+    for (int32 Lift = 0; Lift < 6; ++Lift)
+        for (int32 Bay = 0; Bay < 4; ++Bay)
+        {
+            const FString Path = FString::Printf(TEXT("/Game/Caen/SM_Caen_%d%d.SM_Caen_%d%d"), Lift, Bay, Lift, Bay);
+            ConstructorHelpers::FObjectFinder<UStaticMesh> Section(*Path);
+            Ashlar.Add(Section.Object);
+        }
 }
 
 void AZombCathedral::Tint(UStaticMeshComponent* Mesh, FColor Color)
@@ -146,7 +154,27 @@ bool AZombCathedral::Build()
             Batch->SetCollisionResponseToAllChannels(ECR_Block);
             Batch->SetCollisionEnabled(Item.Solid ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
             Batch->SetGenerateOverlapEvents(false);
-            if (const float Strength = SurfaceGlow(Item.Kind); Strength > 0)
+            if (Item.Kind == Surface::Ashlar)
+            {
+                // Keep the single query surface. Relief and LOD changes never affect hits.
+                Batch->SetVisibility(false);
+                Batch->SetCastShadow(false);
+                const FVector Origin = World(Item.Center) + World(Item.Size) * FVector(-.5, .5, -.5);
+                for (int32 I = 0; I < Ashlar.Num(); ++I)
+                {
+                    if (!Ashlar[I])
+                        return false;
+                    auto* Section = NewObject<UStaticMeshComponent>(this);
+                    Section->SetMobility(EComponentMobility::Static);
+                    Section->SetupAttachment(GetRootComponent());
+                    Section->SetStaticMesh(Ashlar[I]);
+                    Section->SetRelativeLocation(Origin + FVector(600 * (I % 4), 0, 230 * (I / 4)));
+                    Section->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                    Section->SetGenerateOverlapEvents(false);
+                    Section->RegisterComponent();
+                }
+            }
+            else if (const float Strength = SurfaceGlow(Item.Kind); Strength > 0)
             {
                 // A light sits inside or beside each of these, so none may block it.
                 Batch->SetCastShadow(false);

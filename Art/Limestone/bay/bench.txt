@@ -1,0 +1,18 @@
+wait 90
+walker 1250 60 0 180
+walker -160 -40 0 0
+walker -430 380 208 0
+exec r.ScreenPercentage 50
+power 1
+bench on
+power 0
+bench off
+power 1
+look 300 -180 115 0 -90 45 front
+look 180 -430 142 0 -90 45 chip
+look 260 -40 160 8 -38 45 west
+look 1797.6 660 663 -15 245 45 gallery
+look 138 380 160 8 -70 45 stair
+power 0
+look 300 -180 115 0 -90 45 dark
+look 260 -40 160 8 -38 45 night

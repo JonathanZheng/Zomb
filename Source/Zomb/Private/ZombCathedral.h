@@ -67,6 +67,9 @@ public:
     void Tint(UStaticMeshComponent* Mesh, FColor Color);
 
 private:
+    UPROPERTY()
+    TArray<TObjectPtr<UStaticMesh>> Ashlar;
+
     void BuildDoor(FVector Base, bool bWest);
     void SyncBoard(int32 Index, const Zomb::EncounterState& State);
     UPointLightComponent* AddLamp(const Zomb::Lamp& Lamp);

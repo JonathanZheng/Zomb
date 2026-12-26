@@ -74,10 +74,12 @@ Apply [Afterlight’s lighting lessons](https://developers.openai.com/blog/build
 **What is in the game.**
 
 * Four nave pendants are shaded downward spots with shadows. Six other work lamps have no shadows.
-* Two stair lanterns and two exterior lights always run at full reach with shadows. Seven interior lanterns always show lit glass and only cast light in an outage.
+* Two stair lanterns and two gallery end lanterns light places no work lamp reaches. They run brightly on mains power and drop to about a third on battery, so those rooms darken too when the power fails. They cast shadows.
+* Five more lanterns show lit glass all the time and only cast light in an outage. The two beside the stair doors need shadows, or they shine through the tower walls. The three in the middle have none, which saves 1.3 to 1.9 ms at 60% scale. The one on the nave pier can still reach the south aisle through the low screen.
+* A small hooded lamp marks the breaker in an outage. Two exterior lights never change.
 * Two cool shafts from the north and east lancets light the nave floor and the west boards in an outage. The work lamps drown them, so they are off while power is on.
 * Lamp glass, window panes and stair nosings glow through `M_Glow`. The nosings stay faintly visible in the dark.
-* Thin volumetric haze runs on a coarse grid. Exposure adapts between 0.7 and 1.0, about half a stop.
+* Thin volumetric haze runs on a coarse grid. Exposure is fixed, so a power cut shows at full strength and nothing brightens the dark again.
 * The held weapons and plank cast no shadow, because there is no body to match them.
 
 **What each new asset needs.**
@@ -89,7 +91,27 @@ Apply [Afterlight’s lighting lessons](https://developers.openai.com/blog/build
 | Reflections | Place no reflection captures, because Lumen ignores them. Reflections are off until the wet floor needs them. See [wet surfaces](#surface-and-light-validation). |
 | Base colour | Bounce depends on it. Keep limestone near linear 0.35 to 0.45 and never paint shading or shadow into the map. |
 | Emissive | Use `M_Glow` for a visible source and pair it with a light when it must light the room. Lumen can skip small emissive meshes. Turn shadow casting off on glass around a light. |
-| Lamps | Every full-screen light costs about 2 ms at native resolution and a shadowed one more. Replace or shorten a light before adding one. Emergency lamps keep the 760 cm reach that the layout test requires. |
+| Lamps | Every full-screen light costs about 2 ms at native resolution and a shadowed one more. Replace or shorten a light before adding one. Emergency lamps keep the 760 cm reach that the layout test requires. Give a lamp beside a thin wall shadows, and look at the room behind that wall with only that lamp lit. |
+
+### Loss of light in an outage
+
+Each figure is the mean linear brightness of a view in an outage as a share of the same view with power on. The first six are the fixed cameras. The others are extra views of the side rooms.
+
+| View | Previous lighting | First version | Now |
+| --- | ---: | ---: | ---: |
+| Board at 0.5 m | 8% | Not taken | 30% |
+| West doors | 9% | 43% | 29% |
+| West stair | 12% | 40% | 17% |
+| Nave | 3% | 28% | 24% |
+| Gallery | 3% | 35% | 21% |
+| Breaker | 4% | 21% | 12% |
+| Vestry | Not taken | 22% | 9% |
+| East stair | Not taken | 37% | 17% |
+| Upper west stair | Not taken | 235% | 24% |
+| Organ loft | Not taken | 200% | 28% |
+| South aisle | Not taken | 47% | 33% |
+
+The west stair is the clearest change. It used to keep 40% because a lantern beside the west doors shone through the tower wall. The boards and west doors stay highest because the night outside does not change. The aisle view stands next to a lantern. Before the last change the organ loft and the upper stair were brighter in an outage than with power on. The vestry sign is hard to read in an outage, but the arrows on the floor lead to it.
 
 ### Options compared
 
@@ -109,7 +131,32 @@ Apple M3 with 16 GB, UE 5.9.0 Development editor in game mode, 2880 × 1864 offs
 
 The bake was tried twice and gave no result. Lightmass never started, because one of its export shaders was still compiling when each attempt was stopped, the longer one after seven minutes. This does not show that baking is impossible here.
 
-### Chosen design against the previous lighting
+### Final timing on mains power
+
+Same Mac, harness, stone and walkers as the option table, charging from 91% to 96% with Low Power Mode off. The order was previous, first, now, now, first, previous, with 45 s of rest between launches. Other apps used 4% of the GPU or less.
+
+| Lighting | Scale | Power on: FPS, p50 / p95 / p99 ms | Outage: FPS, p50 / p95 / p99 ms | Peak MiB |
+| --- | ---: | --- | --- | ---: |
+| Previous, run 1 | 60% | 86.9, 11.6 / 14.0 / 14.7 | 117.6, 8.4 / 10.3 / 11.4 | 4301 |
+| Previous, run 2 | 60% | 86.7, 11.6 / 14.1 / 14.8 | 117.5, 8.4 / 10.5 / 11.1 | 4284 |
+| Previous, run 1 | 50% | 116.4, 8.6 / 10.5 / 11.1 | 119.9, 8.2 / 9.9 / 10.5 | 4301 |
+| Previous, run 2 | 50% | 116.3, 8.6 / 10.5 / 11.2 | 119.5, 8.2 / 10.0 / 10.6 | 4292 |
+| First version, run 1 | 60% | 71.5, 13.9 / 16.1 / 16.8 | 73.2, 13.8 / 15.6 / 16.5 | 4857 |
+| First version, run 2 | 60% | 70.2, 13.8 / 17.2 / 19.0 | 73.2, 13.8 / 15.6 / 16.7 | 4840 |
+| First version, run 1 | 50% | 93.2, 10.6 / 12.4 / 12.7 | 95.3, 10.6 / 11.8 / 12.4 | 4860 |
+| First version, run 2 | 50% | 93.5, 10.6 / 12.3 / 12.7 | 95.5, 10.6 / 11.9 / 12.4 | 4858 |
+| Now, run 1 | 60% | 66.7, 15.0 / 17.1 / 18.0 | 66.8, 15.0 / 16.9 / 17.7 | 4842 |
+| Now, run 2 | 60% | 66.8, 14.9 / 17.1 / 18.2 | 66.8, 14.9 / 17.0 / 17.7 | 4856 |
+| Now, run 1 | 50% | 87.4, 11.5 / 13.0 / 13.5 | 86.3, 11.6 / 12.9 / 13.4 | 4845 |
+| Now, run 2 | 50% | 87.5, 11.4 / 12.9 / 13.2 | 86.9, 11.6 / 12.8 / 13.2 | 4857 |
+
+**Reading.** At 60% scale the chosen lighting averages about 67 FPS in both power states. It costs 3.4 ms with power on and 6.5 ms in an outage over the previous lighting, and about 560 MiB. Lantern shadows and the brighter gallery ends added about 1 ms to the first version. At 50% it averages 86 to 88 FPS with p99 under 14 ms.
+
+Use 50% on this Mac for now. It is not a guarantee of 60 FPS. In a separate mains session the first version fell to between 40 and 51 FPS in three of four 50% passes run back to back, most likely from heat. At 60% p95 is already just over 16.67 ms, so finished stone and the proposed 2 ms for water do not fit there. Native scale was not timed on mains. Packaged timing and a full siege are untested.
+
+### Earlier timing on battery
+
+These runs used the first version of the chosen design, before the outage was darkened.
 
 | Run | Lighting | Scale | Power on: FPS, p50 / p95 / p99 ms, GPU p50 | Outage: FPS, p50 / p95 / p99 ms, GPU p50 | Peak MiB |
 | --- | --- | ---: | --- | --- | ---: |
@@ -127,7 +174,7 @@ The bake was tried twice and gave no result. Lightmass never started, because on
 
 Pair 1 at 60% gave 56.7 FPS with power on for the chosen lighting against 77.8 before. Its next three passes are left out of the table because the Mac slowed sharply during them, with 50% running slower than 60%. They read 31.3 FPS for the outage at 60%, then 24.3 and 29.7 FPS at 50%.
 
-**Reading.** The chosen lighting costs about 4 ms with power on and 7 ms in an outage at 60%, and about 560 MiB. It averages just over 60 FPS at 60% after a rest and drops to about 50 FPS when warm. At 50% it stays above 60 FPS on average in both conditions, and after a rest p99 is under 16.67 ms. Use 50% on this Mac for now. The target is not met at native resolution, and stone and water still have to fit. The battery fell from 80% to 47% over the session. Mains results, packaged timing and a full siege are untested.
+**Reading.** The chosen lighting costs about 4 ms with power on and 7 ms in an outage at 60%, and about 560 MiB. It averages just over 60 FPS at 60% after a rest and drops to about 50 FPS when warm. At 50% these passes averaged 61 to 63 FPS when warm and about 80 after a rest. The battery fell from 80% to 47% over the session.
 
 The Mac slowed as it warmed on battery. The same previous lighting fell from 30.3 to 20.8 FPS at native between the two pairs, so compare within a pair and do not compare with the mains results in the [greybox notes](greybox-tests.md#cathedral-lamp-cost). Fine grain shimmers in corners near the camera because ambient occlusion has no temporal smoothing here. Two captures three frames apart differed by under one level out of 255 on average, with 1% to 6% of pixels changing by more than four levels.
 

@@ -8,7 +8,11 @@ Both sheets use the same six cameras before and after the change, with work ligh
 
 ![Nave, gallery and breaker](nave.jpg)
 
-The before views have no exposure adaptation. The after views use the game's adaptation, which is limited to about half a stop, and each view settled for 40 frames before capture.
+Exposure is fixed and the same in every picture. Each view settled for at least 20 frames before capture.
+
+![Side rooms with power on and in an outage](sides.jpg)
+
+The side rooms are the vestry, the organ loft, the upper west stair and the east stair, with the chosen lighting only. The jagged shape on the west stair wall is the shadow of the blocky test walker. The east stair has no walker and no such shape.
 
 ## Cameras
 

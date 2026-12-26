@@ -1,0 +1,10 @@
+exec r.ScreenPercentage 100
+exec r.DynamicGlobalIlluminationMethod 0
+exec r.Fog 0
+isolate
+sun -20 -65 3.2
+look 300 -180 115 0 -90 65 neutral
+look 180 -430 142 0 -90 45 neutral_chip
+sun -8 -11 12
+look 300 -180 115 0 -90 65 rake
+look 180 -430 142 0 -90 45 rake_chip

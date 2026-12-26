@@ -40,6 +40,7 @@ struct Lamp
     static constexpr float EmergencyRadius = 760; // Full reach during an outage.
     Point Center;
     LampKind Kind;
+    bool ByStair = false; // Needs shadows, or it shines through the tower wall.
 
     bool IsEmergency() const { return Kind == LampKind::Emergency || Kind == LampKind::EmergencyFill; }
 };

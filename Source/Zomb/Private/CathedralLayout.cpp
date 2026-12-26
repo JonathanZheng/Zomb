@@ -59,7 +59,7 @@ struct CathedralBuilder
     void Sconce(Point Wall, double Facing, LampKind Kind)
     {
         Detail(Surface::Iron, {Wall.X + 4 * Facing, Wall.Y, Wall.Z}, {8, 26, 42});
-        const Lamp Light{{Wall.X + 44 * Facing, Wall.Y, Wall.Z}, Kind};
+        const Lamp Light{{Wall.X + 44 * Facing, Wall.Y, Wall.Z}, Kind, Kind == LampKind::EmergencyFill};
         Detail(Light.IsEmergency() ? Surface::Lantern : Surface::Bulb,
                {Wall.X + 12 * Facing, Wall.Y, Wall.Z}, {16, 18, 32});
         Plan.Lamps.push_back(Light);
@@ -170,7 +170,7 @@ struct CathedralBuilder
         Plaque({X, 826, 680}, Inward, 56, 42, Accent, West ? "A" : "B");
         Sconce({X, -355, 220}, Inward, LampKind::Work);
         Sconce({X, 208, 86}, Inward, LampKind::EmergencyFill);
-        Sconce({X, 837, 598}, Inward, LampKind::EmergencyFill);
+        Sconce({X, 837, 598}, Inward, LampKind::Emergency);
         if (West)
             Plaque({X, -257, 130}, Inward, 160, 25, Surface::Supply, "PLANKS");
 
@@ -209,6 +209,8 @@ struct CathedralBuilder
             Detail(Surface::Trim, {Face, Y, 150}, {8, 108, 78});
             Detail(Surface::Iron, {Face + Inward * 6, Y, 150}, {6, 22, 62});
             Detail(Surface::Supply, {Face + Inward * 12, Y, 159}, {12, 56, 14});
+            Detail(Surface::Iron, {X + Inward * 32, Y, 304}, {64, 70, 8});
+            Detail(Surface::Lantern, {X + Inward * 44, Y, 296}, {24, 44, 8});
         }
     }
 

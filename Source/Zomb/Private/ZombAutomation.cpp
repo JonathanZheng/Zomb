@@ -312,9 +312,13 @@ bool FZombWorldSmoke::RunTest(const FString& Parameters)
                 TestTrue(TEXT("Full emergency coverage"), Light->AttenuationRadius == Zomb::Lamp::EmergencyRadius &&
                          Light->LightFalloffExponent == 2.f);
         }
-        // Power runs ten work lamps beside the four stair and exterior lights.
-        // An outage runs all eleven emergency lamps and two window shafts.
-        TestEqual(TEXT("Visible cathedral lights"), Visible, bPowered ? 14 : 13);
+        // Power runs ten work lamps beside the stair, gallery and exterior lights.
+        // An outage runs all eleven emergency lamps, two shafts and the breaker lamp.
+        TestEqual(TEXT("Visible cathedral lights"), Visible, bPowered ? 16 : 14);
+        for (const auto& Lamp : Plan.Lamps)
+            for (auto* Light : Lamps)
+                if (!Lamp.IsEmergency() && Zomb::World(Lamp.Center).Equals(Light->GetRelativeLocation(), 1))
+                    TestEqual(TEXT("Work lamp follows the power"), Light->IsVisible(), bPowered);
     };
     CheckLights(true);
     Mode->ToggleLights();

@@ -4,7 +4,6 @@
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
-#include "Components/PostProcessComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
@@ -21,8 +20,14 @@ const FColor SupplyColor(124, 220, 154);
 const FColor IronColor(54, 67, 75);
 
 // Emission of the visible sources, as a multiple of their tint.
-constexpr float BulbGlow = 9;
+constexpr float BulbGlow = 7;
+constexpr float LanternGlow = 2;
 const FLinearColor NightColor(0.42f, 0.62f, 1.f);
+
+// Lanterns run brightly on mains power and drop to a battery in an outage.
+constexpr float MainsLantern = 2.8f;
+constexpr float BatteryLantern = 1;
+constexpr float BatteryGlow = 1.2f;
 
 float SurfaceGlow(Zomb::Surface Kind)
 {
@@ -30,9 +35,9 @@ float SurfaceGlow(Zomb::Surface Kind)
     switch (Kind)
     {
     case Surface::Bulb:    return BulbGlow;
-    case Surface::Lantern: return 2.5f;
-    case Surface::Window:  return 0.3f;
-    case Surface::Nosing:  return 0.03f; // Photoluminescent strips.
+    case Surface::Lantern: return LanternGlow;
+    case Surface::Window:  return 0.15f;
+    case Surface::Nosing:  return 0.05f; // Photoluminescent strips.
     default:               return 0;
     }
 }
@@ -52,7 +57,7 @@ FColor SurfaceTint(Zomb::Surface Kind)
     case Surface::East:    return {53, 182, 210};
     case Surface::Supply:  return SupplyColor;
     case Surface::Lantern: return {255, 188, 98};
-    case Surface::Window:  return {140, 172, 214};
+    case Surface::Window:  return {150, 170, 198};
     case Surface::Iron:    return IronColor;
     case Surface::Bulb:    return {255, 224, 178};
     case Surface::Nosing:  return {242, 226, 176};
@@ -148,6 +153,8 @@ bool AZombCathedral::Build()
                 Batch->SetMaterial(0, Glow(SurfaceTint(Item.Kind), Strength));
                 if (Item.Kind == Surface::Bulb)
                     Bulbs = CastChecked<UMaterialInstanceDynamic>(Batch->GetMaterial(0));
+                if (Item.Kind == Surface::Lantern)
+                    LanternGlass = CastChecked<UMaterialInstanceDynamic>(Batch->GetMaterial(0));
             }
             else
                 Tint(Batch, SurfaceTint(Item.Kind));
@@ -171,12 +178,20 @@ bool AZombCathedral::Build()
         Text->RegisterComponent();
     }
     for (const Lamp& Light : Layout.Lamps)
-        AddLamp(Light);
+    {
+        auto* Source = AddLamp(Light);
+        if (Light.Kind == LampKind::Emergency)
+            Lanterns.Add(Source);
+    }
     // Night sky through the north lancets and the east gable. The south aisle
     // has no windows, so its lanterns and bounced light carry an outage.
     // The glowing panes give the soft part. Two shafts give it direction.
-    AddWindowLight({1500, -462, 700}, {1050, 330, 0}, 32, 1500);
-    AddWindowLight({Layout.SideGate.X - 20, -164, 860}, {0, 0, 100}, 13, 3000);
+    AddOutageSpot({1500, -462, 700}, {1050, 330, 0}, 32, 1500, NightColor, 2.f);
+    // Narrow enough to miss the stair doors, where it would stripe the treads.
+    AddOutageSpot({Layout.SideGate.X - 20, -164, 860}, {0, 0, 100}, 6.5f, 3000, NightColor, 1.7f);
+    // The hooded lamp over the breaker keeps the one goal of an outage in sight.
+    const FVector Panel = World(Layout.Breaker) + FVector(90, 0, 0);
+    AddOutageSpot(Panel + FVector(-62, 0, 286), Panel + FVector(0, 0, 130), 55, 420, FLinearColor(0.85f, 1.f, 0.78f), 1.3f);
     AddAir();
 
     BuildDoor(World(Layout.WestDoor), true);
@@ -193,7 +208,8 @@ bool AZombCathedral::Build()
     SetWorkLights(true);
 
     // The medium tier is the lighting this map is designed and timed for. Saved
-    // settings from earlier builds ask for the much slower epic tier.
+    // settings from earlier builds ask for the much slower epic tier. A value
+    // set by code outranks game settings, so a graphics menu must replace this.
     if (auto* Tier = IConsoleManager::Get().FindConsoleVariable(TEXT("sg.GlobalIlluminationQuality")))
         Tier->Set(1, ECVF_SetByCode);
     return true;
@@ -211,14 +227,12 @@ UPointLightComponent* AZombCathedral::AddLamp(const Zomb::Lamp& Lamp)
     Light->SetUseInverseSquaredFalloff(false);
     if (Lamp.IsEmergency())
     {
-        // Oil lanterns burn through an outage and match their amber glass.
-        const bool bFill = Lamp.Kind == LampKind::EmergencyFill;
         Light->SetLightColor(FLinearColor(1.f, 0.6f, 0.3f));
         Light->SetAttenuationRadius(Zomb::Lamp::EmergencyRadius);
         Light->SetLightFalloffExponent(2.f);
-        Light->SetIntensity(1.6f);
-        Light->SetCastShadows(!bFill);
-        if (bFill)
+        Light->SetIntensity(BatteryLantern);
+        Light->SetCastShadows(Lamp.Kind == LampKind::Emergency || Lamp.ByStair);
+        if (Lamp.Kind == LampKind::EmergencyFill)
             OutageLights.Add(Light);
     }
     else
@@ -232,7 +246,7 @@ UPointLightComponent* AZombCathedral::AddLamp(const Zomb::Lamp& Lamp)
         Light->SetLightColor(FLinearColor(1.f, 0.76f, 0.5f));
         Light->SetAttenuationRadius(bPendant ? 800.f : 620.f);
         Light->SetLightFalloffExponent(bPendant ? 1.6f : 1.4f);
-        Light->SetIntensity(bPendant ? 3.4f : 2.9f);
+        Light->SetIntensity(bPendant ? 2.7f : 2.3f);
         Light->SetCastShadows(bPendant);
         WorkLights.Add(Light);
     }
@@ -240,20 +254,21 @@ UPointLightComponent* AZombCathedral::AddLamp(const Zomb::Lamp& Lamp)
     return Light;
 }
 
-void AZombCathedral::AddWindowLight(FVector From, FVector To, float HalfAngle, float Reach)
+void AZombCathedral::AddOutageSpot(FVector From, FVector To, float HalfAngle, float Reach,
+                                   FLinearColor Color, float Intensity)
 {
     auto* Light = NewObject<USpotLightComponent>(this);
     Light->SetupAttachment(GetRootComponent());
     Light->SetRelativeLocationAndRotation(From, (To - From).Rotation());
     Light->SetMobility(EComponentMobility::Movable);
     Light->SetUseInverseSquaredFalloff(false);
-    Light->SetLightColor(NightColor);
-    Light->SetIntensity(2.2f);
+    Light->SetLightColor(Color);
+    Light->SetIntensity(Intensity);
     Light->SetLightFalloffExponent(1.f);
     Light->SetAttenuationRadius(Reach);
     Light->SetOuterConeAngle(HalfAngle);
     Light->SetInnerConeAngle(HalfAngle * 0.4f);
-    Light->SetVolumetricScatteringIntensity(3.f);
+    Light->SetVolumetricScatteringIntensity(12.f);
     Light->RegisterComponent();
     OutageLights.Add(Light);
 }
@@ -268,23 +283,6 @@ void AZombCathedral::AddAir()
     Haze->SetVolumetricFog(true);
     Haze->SetVolumetricFogDistance(3500.f);
     Haze->RegisterComponent();
-
-    // Eyes adjust by about half a stop, so an outage stays dark. Without the
-    // extended luminance range these limits are linear and 1 is no change.
-    auto* Eyes = NewObject<UPostProcessComponent>(this);
-    Eyes->SetupAttachment(GetRootComponent());
-    Eyes->bUnbound = true;
-    auto& Look = Eyes->Settings;
-    Look.bOverride_AutoExposureMethod = Look.bOverride_AutoExposureMinBrightness = true;
-    Look.bOverride_AutoExposureMaxBrightness = Look.bOverride_AutoExposureSpeedUp = true;
-    Look.bOverride_AutoExposureSpeedDown = Look.bOverride_AutoExposureBias = true;
-    Look.AutoExposureMethod = AEM_Histogram;
-    Look.AutoExposureMinBrightness = 0.7f;
-    Look.AutoExposureMaxBrightness = 1.f;
-    Look.AutoExposureSpeedUp = 2.f;
-    Look.AutoExposureSpeedDown = 0.5f;
-    Look.AutoExposureBias = 0.f;
-    Eyes->RegisterComponent();
 }
 
 void AZombCathedral::BuildDoor(FVector Base, bool bWest)
@@ -445,9 +443,11 @@ void AZombCathedral::SetWorkLights(bool bEnabled)
         Light->SetVisibility(bEnabled);
     Bulbs->SetScalarParameterValue(TEXT("Glow"), bEnabled ? BulbGlow : 0.f);
 
-    // The work lamps drown the window shafts, and under them the interior
-    // lanterns only show their lit glass, so neither costs a light then.
-    // Stair landings and exterior silhouettes always keep their full light.
+    // The stairs and the gallery ends have no work lamp, so their lanterns
+    // carry both states. Work lamps drown the rest, which costs no light then.
+    for (auto& Light : Lanterns)
+        Light->SetIntensity(bEnabled ? MainsLantern : BatteryLantern);
+    LanternGlass->SetScalarParameterValue(TEXT("Glow"), bEnabled ? LanternGlow : BatteryGlow);
     for (auto& Light : OutageLights)
         Light->SetVisibility(!bEnabled);
 }

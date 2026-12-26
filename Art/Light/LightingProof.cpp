@@ -107,6 +107,9 @@ class FLightingPlan final : public IAutomationLatentCommand
                 Kind = TEXT("spot");
             Groups.FindOrAdd(Kind).Add(Lamp);
             Groups.FindOrAdd(TEXT("lamps")).Add(Lamp);
+            for (size_t I = 0; I < Plan.size(); ++I)
+                if (Zomb::World(Plan[I].Center).Equals(Lamp->GetRelativeLocation(), 1))
+                    Groups.FindOrAdd(FString::Printf(TEXT("lamp%d"), static_cast<int32>(I))).Add(Lamp);
         }
         TArray<UStaticMeshComponent*> Meshes;
         Scene.GetComponents(Meshes);
@@ -351,6 +354,13 @@ public:
                     Look(View.Eye, View.Aim);
             Wait = static_cast<int32>(Num(2));
             Pending = Words[3];
+        }
+        else if (Verb == TEXT("look"))
+        {
+            // look <x> <y> <z> <pitch> <yaw> <settle frames> <file>
+            Look({Num(1), Num(2), Num(3)}, FRotator(Num(4), Num(5), 0));
+            Wait = static_cast<int32>(Num(6));
+            Pending = Words[7];
         }
         else
             UE_LOG(LogTemp, Error, TEXT("Lighting: unknown command %s"), *Verb);

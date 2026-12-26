@@ -90,28 +90,42 @@ for label, pitch, yaw, energy in [("neutral", -20, -65, 3.2), ("rake", -8, -11, 
                                  -sin(radians(yaw))*cos(radians(pitch)),
                                  sin(radians(pitch)))).to_track_quat("-Z", "Y").to_euler()
     sun.data.energy = energy
+    if "move" in sys.argv:
+        from move import path
+        scene.render.resolution_x = 720
+        scene.render.resolution_y = 405
+        scene.cycles.samples = 2
+        scene.cycles.use_denoising = False
+        scene.render.use_persistent_data = True
+        for frame, (x, distance, z, angle) in enumerate(path()):
+            camera.location = (x/100, -distance/100, z/100)
+            camera.rotation_euler.z = -radians(angle)
+            scene.render.filepath = str(out / f"{label}_{frame:04}.png")
+            bpy.ops.render.render(write_still=True)
+        continue
     for suffix, eye in [("", (3, -3, 1.15)), ("_chip", (1.8, -.5, 1.42))]:
         camera.location = eye
         scene.render.filepath = str(out / (label+suffix+".png"))
         bpy.ops.render.render(write_still=True)
 
-# Local equivalent of the work sconce, pendant and emergency fill. Blender
-# point lights have a different falloff law. Leave full GI to the engine.
-sun.hide_render = True
-camera.location = (3, -3, 1.15)
-for state, ambient, lights in [
-        ("front", (.085, .077, .065), [((.44, -1.25, 2.2), 245), ((3, -4.8, 3.94), 500)]),
-        ("dark", (.017, .018, .026), [((.44, -6.88, .86), 48)])]:
-    scene.world.color = ambient
-    points = []
-    for position, power in lights:
-        lamp = bpy.data.objects.new("Lamp", bpy.data.lights.new("Lamp", "POINT"))
-        scene.collection.objects.link(lamp)
-        lamp.location = position
-        lamp.data.energy = power
-        lamp.data.color = (1, .76, .5) if state == "front" else (1, .6, .3)
-        points.append(lamp)
-    scene.render.filepath = str(out / (state+".png"))
-    bpy.ops.render.render(write_still=True)
-    for lamp in points:
-        lamp.hide_render = True
+if "move" not in sys.argv:
+    # Local equivalent of the work sconce, pendant and emergency fill. Blender
+    # point lights have a different falloff law. Leave full GI to the engine.
+    sun.hide_render = True
+    camera.location = (3, -3, 1.15)
+    for state, ambient, lights in [
+            ("front", (.085, .077, .065), [((.44, -1.25, 2.2), 245), ((3, -4.8, 3.94), 500)]),
+            ("dark", (.017, .018, .026), [((.44, -6.88, .86), 48)])]:
+        scene.world.color = ambient
+        points = []
+        for position, power in lights:
+            lamp = bpy.data.objects.new("Lamp", bpy.data.lights.new("Lamp", "POINT"))
+            scene.collection.objects.link(lamp)
+            lamp.location = position
+            lamp.data.energy = power
+            lamp.data.color = (1, .76, .5) if state == "front" else (1, .6, .3)
+            points.append(lamp)
+        scene.render.filepath = str(out / (state+".png"))
+        bpy.ops.render.render(write_still=True)
+        for lamp in points:
+            lamp.hide_render = True

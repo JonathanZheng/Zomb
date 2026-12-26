@@ -39,3 +39,6 @@ docs/oak/*.mp4 filter=lfs diff=lfs merge=lfs -text
 
 # Lighting movement evidence
 docs/lighting/*.mp4 filter=lfs diff=lfs merge=lfs -text
+
+# Limestone movement evidence
+docs/limestone/*.mp4 filter=lfs diff=lfs merge=lfs -text

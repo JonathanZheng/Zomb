@@ -43,5 +43,8 @@ docs/lighting/*.mp4 filter=lfs diff=lfs merge=lfs -text
 # Limestone movement evidence
 docs/limestone/*.mp4 filter=lfs diff=lfs merge=lfs -text
 
+# Axe movement evidence
+docs/axe/*.mp4 filter=lfs diff=lfs merge=lfs -text
+
 # Pistol movement evidence
 docs/pistol/*.mp4 filter=lfs diff=lfs merge=lfs -text

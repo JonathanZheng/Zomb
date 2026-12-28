@@ -4,8 +4,8 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Engine/World.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "UObject/ConstructorHelpers.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "ZombCathedral.h"
@@ -49,6 +49,11 @@ AZombPlayer::AZombPlayer()
     Trigger = AddPart(TEXT("Trigger"));
     Axe = CreateDefaultSubobject<USceneComponent>(TEXT("Axe"));
     Axe->SetupAttachment(Camera);
+    auto* Tool = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WoodenAxe"));
+    Tool->SetupAttachment(Axe);
+    Tool->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> Mesh(TEXT("/Game/Axe/SM_WoodenAxe.SM_WoodenAxe"));
+    Tool->SetStaticMesh(Mesh.Object);
     Shotgun = CreateDefaultSubobject<USceneComponent>(TEXT("Shotgun"));
     Shotgun->SetupAttachment(Camera);
 }
@@ -61,10 +66,6 @@ void AZombPlayer::BeginPlay()
         return;
 
     auto& Scene = *Mode->Scene();
-    const FColor Steel(74, 87, 103);
-    Scene.Part(Axe, {0, 0, 0}, {4, 4, 48}, {159, 106, 68});
-    Scene.Part(Axe, {5, 0, 19}, {17, 6, 10}, Steel);
-    Scene.Part(Axe, {12, 0, 19}, {4, 4, 14}, {190, 195, 202});
     Scene.AddShotgun(Shotgun);
     Plank = Scene.Part(Camera, {34, -23, -20}, {67, 8, 10}, {237, 168, 78});
     Plank->SetRelativeRotation(FRotator(5, 8, 0));
@@ -210,7 +211,22 @@ void AZombPlayer::Tick(float DeltaSeconds)
     }
     Shotgun->SetRelativeLocationAndRotation({(bReload ? 22.0 : 28.0) - Kick * 6, 14, bReload ? -22.0 : -16.0},
         FRotator(bReload ? 24.f : Kick * 9.f, -4, bReload ? -35.f : 0.f));
-    const double Arc = FMath::Sin(PI * Mode->SwingPhase());
-    Axe->SetRelativeLocationAndRotation({31 + 52 * Arc, 22 - 22 * Arc, -24 + 31 * Arc},
-        FRotator(-8 - 85 * Arc, -20 + 20 * Arc, 12));
+    if (Axe->IsVisible())
+    {
+        // The cutting edge reaches the centre of the sweep at 175 ms. A hit
+        // checks the head there, while a miss carries it past the target.
+        const double Time = Mode->SwingSeconds();
+        const double Windup = FMath::SmoothStep(0., .065, Time) - FMath::SmoothStep(.065, .175, Time);
+        const double Strike = FMath::SmoothStep(.055, .175, Time) - FMath::SmoothStep(.30, .76, Time);
+        const double Follow = FMath::SmoothStep(.175, .29, Time) - FMath::SmoothStep(.29, .58, Time);
+        const double Finish = Mode->AxeHit() ? -.18 * Follow : Follow;
+        const FVector Grip = FVector(45, 23, -30) + Windup * FVector(1, -1, 8)
+            + Strike * FVector(17, -17, 28) + Finish * FVector(-4, -12, -10);
+        const FRotator Pose(-11 + 14 * Windup - 49 * Strike - 21 * Finish,
+            -24 + 13 * Windup + 15 * Strike - 14 * Finish, 10 + 6 * Windup - 10 * Strike);
+        // Project the whole tool toward the eye, preserving its angular size
+        // while keeping the extended head inside the player capsule.
+        constexpr double ViewScale = .30;
+        Axe->SetRelativeTransform(FTransform(Pose, Grip * ViewScale, FVector(ViewScale)));
+    }
 }

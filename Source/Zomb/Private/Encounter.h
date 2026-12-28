@@ -6,17 +6,38 @@
 
 namespace Zomb
 {
-// Passed needs a completed repair. Held survives the cutoff without one, behind at
-// least one standing board.
-enum class Outcome { Running, Passed, Held, Failed, Dead };
+enum class Outcome { Running, Dawn, Dead };
 enum class Weapon { Pistol, Axe, Shotgun };
 enum class Cache { Breaker, Vestry };
 enum class Hit { Miss, Body, Head };
 enum class PlankState { Stored, Staged, Carried, Dropped, Reserved, Used };
 enum class Entrance { West, Side };
+enum class DoorStatus { Boarded, Attacked, Breached };
 enum class Target { None, Board, Player, DashRange };
-inline constexpr std::size_t WalkerCount = 6;
 enum class EnemyKind { Walker, Runner, Brute };
+
+// The table in docs/game.md. Every wave uses the west doors.
+struct Wave
+{
+    int Walkers, Runners, Brutes;
+    bool SideGate, PowerTrips;
+};
+inline constexpr std::array<Wave, 5> Waves{{
+    {6, 0, 0, false, false},
+    {6, 2, 0, true, false},
+    {7, 3, 0, true, true},
+    {6, 2, 1, true, false},
+    {8, 4, 2, true, true},
+}};
+
+// Everyone who attacks during the siege, in order of arrival.
+inline constexpr std::size_t WalkerCount = []
+{
+    int Sum = 0;
+    for (const Wave& Now : Waves)
+        Sum += Now.Walkers + Now.Runners + Now.Brutes;
+    return static_cast<std::size_t>(Sum);
+}();
 
 struct Spawn
 {
@@ -26,6 +47,10 @@ struct Spawn
         : Door(At), Kind(Type) {}
 };
 using SpawnPlan = std::array<Spawn, WalkerCount>;
+
+// The seed only shuffles walkers with runners inside a group, which decides the
+// door each runner uses. Counts, times and the order of doors never change.
+SpawnPlan PlanSiege(std::uint32_t Seed);
 
 struct EnemyStats
 {
@@ -64,12 +89,13 @@ struct Conditions
 };
 
 // Array indices are permanent IDs. Spawned stays true after death.
-// All timestamps are absolute microseconds from the start of the drill.
+// All timestamps are absolute microseconds from the start of the siege.
 struct Walker
 {
     EnemyKind Kind = EnemyKind::Walker;
     Entrance Door = Entrance::West;
     int Lane = 0; // Alternate the two attack slots independently at each entrance.
+    std::int64_t ReleaseUs = 0;
     int Health = 0;
     bool Spawned = false;
     int LastDamage = 0;
@@ -91,6 +117,8 @@ struct EncounterState
     BoardPair SideBoards{60, 60};
     BoardPair& BoardsAt(Entrance Door) { return Door == Entrance::West ? Boards : SideBoards; }
     const BoardPair& BoardsAt(Entrance Door) const { return Door == Entrance::West ? Boards : SideBoards; }
+    std::array<std::int64_t, 2> LastBoardHitUs{-1, -1}; // West, side. The breach time while a door is open.
+    std::int64_t HitUsAt(Entrance Door) const { return LastBoardHitUs[Door == Entrance::West ? 0 : 1]; }
     int Health = 100;
     std::int64_t LastDamageUs = -1;
     Weapon Equipped = Weapon::Pistol;
@@ -110,11 +138,18 @@ struct EncounterState
     std::int64_t FirstRepairUs = -1; // First completion, retained even if breached again.
 };
 
+struct Arrivals
+{
+    bool West = false, Side = false, Brute = false;
+};
+Arrivals ArrivalsBetween(const EncounterState& State, std::int64_t FromUs, std::int64_t ToUs); // Excludes ToUs.
+
 class Encounter
 {
 public:
     static constexpr std::int64_t AssaultUs = 90'000'000;
-    static constexpr std::int64_t CutoffUs = 115'000'000;
+    static constexpr std::int64_t WaveUs = 115'000'000; // An assault and the lull after it.
+    static constexpr std::int64_t DawnUs = (static_cast<std::int64_t>(Waves.size()) - 1) * WaveUs + AssaultUs;
     static constexpr std::int64_t RepairDurationUs = 3'000'000;
     static constexpr std::int64_t PistolCooldownUs = 250'000;
     static constexpr std::int64_t AxeCooldownUs = 800'000;
@@ -128,13 +163,17 @@ public:
 
     Encounter();
     const EncounterState& State() const { return Run; }
-    void Restart(const SpawnPlan& Plan = {});
+    // Starts a new siege. A later first wave is for testing. It skips earlier attackers.
+    void Restart(const SpawnPlan& Plan = PlanSiege(0), int FirstWave = 0);
+    int WaveIndex() const; // From 0. A lull belongs to the wave before it.
+    bool Lull() const;
 
     // Supply one reachable target per walker for this interval. Split at changes.
-    // At equal timestamps, resolve contacts, finish uninterrupted work, then score.
+    // At equal timestamps, resolve contacts, finish uninterrupted work, then dawn breaks.
     // Zero time only changes the repair reservation. Terminal states freeze.
     void Advance(std::int64_t DeltaUs, Conditions Input = {}, const Targets& InReach = {});
     bool Breached(Entrance Door = Entrance::West) const;
+    DoorStatus Status(Entrance Door) const;
     double Stamina() const; // 0 to 100, tracked internally as integer sprint time.
     bool CanSprint() const;
 
@@ -163,6 +202,7 @@ public:
     // Only staged or dropped planks can be picked up. Drop cancels work.
     bool Claim(Cache Which);
     bool Claimed(Cache Which) const;
+    bool PlankLeft() const; // Staged, dropped or in hand. A closed cache does not count.
     bool PickUp(int PlankId);
     bool Drop();
 

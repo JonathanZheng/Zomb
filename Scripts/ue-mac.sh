@@ -43,7 +43,11 @@ case "${1:-check}" in
             exit 1
         fi
         ;;
-    play) "$editor" "$project" -game -log ;;
+    play)
+        # Full resolution is too slow on an M3 for now. The HUD stays sharp at any scale.
+        shift
+        "$editor" "$project" -game -log -dpcvars="r.ScreenPercentage=${ZOMB_SCALE:-50}" "$@"
+        ;;
     profile)
         # Power settings can affect GPU clocks during a profile.
         if pmset -g | grep -Eq '^[[:space:]]*lowpowermode[[:space:]]+1[[:space:]]*$'; then
@@ -52,5 +56,5 @@ case "${1:-check}" in
         "$editor" "$project" -game -nosound -log -ZombProfile
         ;;
     editor) "$editor" "$project" ;;
-    *) echo "Usage: $0 check|build|test|play|profile|editor" >&2; exit 2 ;;
+    *) echo "Usage: [ZOMB_SCALE=percent] $0 check|build|test|play [-ZombWave=1..5] [-ZombSeed=n]|profile|editor" >&2; exit 2 ;;
 esac

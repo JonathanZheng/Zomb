@@ -37,8 +37,9 @@ bool FreshRun(const Encounter& Game)
         VERIFY_DRILL(Enemy.Spawned == (Id < 2) && Enemy.Health == (Id < 2 ? 50 : 0));
         VERIFY_DRILL(Enemy.LastDamage == 0 && Enemy.LastHitUs == -1);
         VERIFY_DRILL(Enemy.StaggerUntilUs == 0 && Enemy.NextAttackUs == 0);
-        VERIFY_DRILL(S.Planks[Id] == (Id < 2 ? PlankState::Staged : PlankState::Stored));
     }
+    for (std::size_t Id = 0; Id < S.Planks.size(); ++Id)
+        VERIFY_DRILL(S.Planks[Id] == (Id < 2 ? PlankState::Staged : PlankState::Stored));
     return true;
 }
 
@@ -47,7 +48,7 @@ bool WaveAndLull()
     Encounter Game;
     const auto& S = Game.State();
     VERIFY_DRILL(FreshRun(Game));
-    VERIFY_DRILL(!Game.AttackPlayer(-1) && !Game.AttackBoard(6));
+    VERIFY_DRILL(!Game.AttackPlayer(-1) && !Game.AttackBoard(47));
     VERIFY_DRILL(!Game.FirePistol(2, Hit::Body) && !Game.AttackPlayer(2));
     VERIFY_DRILL(Game.FirePistol(0, Hit::Head));
     for (std::size_t First : {2U, 4U})
@@ -68,7 +69,7 @@ bool WaveAndLull()
     Game.Advance(25 * Second - 1);
     VERIFY_DRILL(S.Result == Outcome::Running && Game.AttackBoard(5));
     Game.Advance(1, Working); // No plank, no missing board.
-    VERIFY_DRILL(S.Result == Outcome::Held && S.ElapsedUs == 115 * Second);
+    VERIFY_DRILL(S.Result == Outcome::Running && S.ElapsedUs == 115 * Second);
     VERIFY_DRILL(S.Health == 90 && S.Loaded == 11 && S.Boards[0] == 50);
     return true;
 }
@@ -125,21 +126,23 @@ bool ScriptedDrill()
     VERIFY_DRILL(S.Boards[0] == 60 && S.Boards[1] == 60 && S.FirstRepairUs == 100 * Second);
     VERIFY_DRILL(!Game.Claim(Cache::Breaker) && Game.PickUp(0));
     Game.Advance(LongFrame, Working);
-    VERIFY_DRILL(S.Result == Outcome::Passed && S.ElapsedUs == 115 * Second);
+    VERIFY_DRILL(S.Result == Outcome::Dawn && S.ElapsedUs == Encounter::DawnUs);
     VERIFY_DRILL(S.Planks[0] == PlankState::Carried && S.FirstRepairUs == 100 * Second);
     VERIFY_DRILL(!Game.Drop() && !Game.DamagePlayer(100) && !Game.Claim(Cache::Vestry));
     Game.Restart();
     return FreshRun(Game);
 }
 
-bool RepairDeadline()
+// Dawn freezes the run. Work finished by then counts, and one long frame agrees with short ones.
+bool RepairAtDawn()
 {
+    constexpr auto Dawn = Encounter::DawnUs;
     for (int Offset : {-1, 0, 1})
     {
         Encounter Game;
         const auto& S = Game.State();
         VERIFY_DRILL(BreakBoards(Game) && Game.PickUp(0));
-        Game.Advance(112 * Second + Offset - S.ElapsedUs);
+        Game.Advance(Dawn - 3 * Second + Offset - S.ElapsedUs);
         Encounter Oversized = Game;
         Oversized.Advance(LongFrame, Working);
         Game.Advance(3 * Second - 2, Working);
@@ -148,46 +151,19 @@ bool RepairDeadline()
         Game.Advance(2, Working);
         if (Offset < 0)
         {
-            VERIFY_DRILL(S.Result == Outcome::Running && S.FirstRepairUs == 115 * Second - 1);
+            VERIFY_DRILL(S.Result == Outcome::Running && S.FirstRepairUs == Dawn - 1);
             Game.Advance(1);
         }
         const auto& Big = Oversized.State();
-        VERIFY_DRILL(S.ElapsedUs == 115 * Second && S.RepairUs == 0);
-        VERIFY_DRILL(S.Result == (Offset <= 0 ? Outcome::Passed : Outcome::Failed));
-        VERIFY_DRILL(S.FirstRepairUs == (Offset <= 0 ? 115 * Second + Offset : -1));
+        VERIFY_DRILL(S.Result == Outcome::Dawn && S.ElapsedUs == Dawn && S.RepairUs == 0);
+        VERIFY_DRILL(S.FirstRepairUs == (Offset <= 0 ? Dawn + Offset : -1));
         VERIFY_DRILL(S.Planks[0] == (Offset <= 0 ? PlankState::Used : PlankState::Carried));
         VERIFY_DRILL(Game.Breached() == (Offset > 0));
         VERIFY_DRILL(Big.ElapsedUs == S.ElapsedUs && Big.Result == S.Result);
         VERIFY_DRILL(Big.FirstRepairUs == S.FirstRepairUs && Big.Boards == S.Boards);
         VERIFY_DRILL(Big.Planks == S.Planks && Big.CarriedPlank == S.CarriedPlank);
         Game.Advance(Second, Working);
-        VERIFY_DRILL(S.ElapsedUs == 115 * Second && S.Result == Big.Result && S.Planks == Big.Planks);
-    }
-    return true;
-}
-
-// Surviving behind any remaining board wins without claiming a repair.
-bool HeldEntrance()
-{
-    for (int Hits : {0, 5, 6, 11, 12})
-    {
-        Encounter Game;
-        const auto& S = Game.State();
-        VERIFY_DRILL(BreakBoards(Game, Hits) && Game.FirePistol(0, Hit::Head));
-        Game.Advance(Second);
-        VERIFY_DRILL(Game.FirePistol(1, Hit::Head) && Game.PickUp(0));
-        const auto Boards = S.Boards;
-        // Work on a standing outer board does nothing. Never finish a missing one.
-        const Conditions Input = Hits < 6 ? Working : Conditions{};
-        Encounter Oversized = Game;
-        Oversized.Advance(LongFrame, Input);
-        Game.Advance(115 * Second - 1 - S.ElapsedUs, Input);
-        VERIFY_DRILL(S.Result == Outcome::Running);
-        Game.Advance(1, Input);
-        VERIFY_DRILL(S.Result == (Hits < 12 ? Outcome::Held : Outcome::Failed));
-        VERIFY_DRILL(S.ElapsedUs == 115 * Second && S.Boards == Boards && S.FirstRepairUs == -1);
-        VERIFY_DRILL(S.Planks[0] == PlankState::Carried && S.CarriedPlank == 0);
-        VERIFY_DRILL(Oversized.State().Result == S.Result && Oversized.State().Boards == Boards);
+        VERIFY_DRILL(S.ElapsedUs == Dawn && S.Result == Big.Result && S.Planks == Big.Planks);
         VERIFY_DRILL(!Game.DamagePlayer(100) && !Game.Drop() && !Game.CanSprint());
         Game.Restart();
         VERIFY_DRILL(FreshRun(Game));
@@ -239,21 +215,21 @@ bool DamagePriorityAndRestart()
     Encounter Game;
     const auto& S = Game.State();
     VERIFY_DRILL(BreakBoards(Game) && Game.PickUp(0));
-    Game.Advance(112 * Second - S.ElapsedUs);
+    Game.Advance(Encounter::DawnUs - 3 * Second - S.ElapsedUs);
     Game.Advance(3 * Second - 1, Working);
     Encounter Lethal = Game;
     Encounter Occupied = Game;
     Occupied.Advance(1, {true, true, false});
-    VERIFY_DRILL(Occupied.State().Result == Outcome::Failed && Occupied.Breached());
+    VERIFY_DRILL(Occupied.State().Result == Outcome::Dawn && Occupied.Breached());
     VERIFY_DRILL(Occupied.State().Planks[0] == PlankState::Carried);
     VERIFY_DRILL(!Game.AttackBoard(0) && S.RepairUs == 3 * Second - 1);
     VERIFY_DRILL(Game.AttackPlayer(0));
     Game.Advance(1, Working);
-    VERIFY_DRILL(S.Result == Outcome::Failed && Game.Breached() && S.Planks[0] == PlankState::Carried);
+    VERIFY_DRILL(S.Result == Outcome::Dawn && Game.Breached() && S.Planks[0] == PlankState::Carried);
     VERIFY_DRILL(Lethal.DamagePlayer(100));
     Lethal.Advance(1, Working);
     VERIFY_DRILL(Lethal.State().Result == Outcome::Dead && Lethal.State().Health == 0);
-    VERIFY_DRILL(Lethal.State().ElapsedUs == 115 * Second - 1 && Lethal.State().FirstRepairUs == -1);
+    VERIFY_DRILL(Lethal.State().ElapsedUs == Encounter::DawnUs - 1 && Lethal.State().FirstRepairUs == -1);
     VERIFY_DRILL(Lethal.State().Planks[0] == PlankState::Carried && !Lethal.Drop());
     Game.Restart();
     VERIFY_DRILL(BreakBoards(Game) && Game.PickUp(1));
@@ -268,7 +244,7 @@ bool DamagePriorityAndRestart()
     VERIFY_DRILL(Game.Breached());
     Encounter Survives = Game;
     Survives.Advance(LongFrame);
-    VERIFY_DRILL(Survives.State().Result == Outcome::Passed && Survives.State().FirstRepairUs == CompletedUs);
+    VERIFY_DRILL(Survives.State().Result == Outcome::Dawn && Survives.State().FirstRepairUs == CompletedUs);
     VERIFY_DRILL(Game.Claim(Cache::Vestry) && Game.PickUp(4));
     Game.Advance(Second, Working);
     Encounter Interrupted = Game;
@@ -507,9 +483,9 @@ bool CacheClaims()
         VERIFY_DRILL(!Game.Claimed(Other) && Game.Claim(Other) && !Game.Claim(Other));
         VERIFY_DRILL(S.Reserve == 48 && S.ShellReserve == 8 && S.Health == 100);
 
-        // Nothing resets at the lull or at the bell that ends it.
+        // Nothing resets at a lull, at the bell that ends it, or at dawn.
         const auto Stock = S.Planks;
-        for (const auto Until : {Encounter::AssaultUs, Encounter::CutoffUs})
+        for (const auto Until : {Encounter::AssaultUs, Encounter::WaveUs, 2 * Encounter::WaveUs, Encounter::DawnUs})
         {
             Game.Advance(Until - S.ElapsedUs);
             VERIFY_DRILL(S.ElapsedUs == Until && S.Planks == Stock && !Game.Claim(First) && !Game.Claim(Other));
@@ -525,7 +501,7 @@ bool AxeAndStamina()
 {
     Encounter Game;
     const auto& S = Game.State();
-    VERIFY_DRILL(Game.Equip(Weapon::Axe) && !Game.SwingAxe(6) && !Game.SwingAxe(-2));
+    VERIFY_DRILL(Game.Equip(Weapon::Axe) && !Game.SwingAxe(47) && !Game.SwingAxe(-2));
     VERIFY_DRILL(Game.SwingAxe(0) && Game.Stamina() == 75 && S.Walkers[0].Health == 0);
     VERIFY_DRILL(S.Walkers[0].LastDamage == 50 && S.Walkers[0].StaggerUntilUs > 0);
     VERIFY_DRILL(Game.Equip(Weapon::Pistol) && !Game.FirePistol(-1, Hit::Miss));
@@ -557,10 +533,10 @@ bool AxeAndStamina()
 
 int main()
 {
-    if (!WaveAndLull() || !ScriptedDrill() || !RepairDeadline() || !HeldEntrance() || !Interruptions()
+    if (!WaveAndLull() || !ScriptedDrill() || !RepairAtDawn() || !Interruptions()
         || !DamagePriorityAndRestart() || !StagedStock() || !PistolAndReload() || !ShotgunBlast()
         || !ShotgunAgainstSpecials() || !InterruptedShellReload() || !CacheClaims() || !AxeAndStamina())
         return 1;
-    std::puts("Encounter passed: wave, combat, shotgun, stamina, stock, caches, repair at 100 s and 115 s, held entrance, late failure, death and restart.");
+    std::puts("Encounter passed: wave, combat, shotgun, stamina, stock, caches, repair at 100 s and at dawn, death and restart.");
     return 0;
 }

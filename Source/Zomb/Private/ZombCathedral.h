@@ -57,6 +57,7 @@ public:
     AZombCathedral();
     bool Build();
     void SetWorkLights(bool bEnabled);
+    void SetDawn(bool bEnabled); // The windows warm up. Placeholder for a real sunrise.
     void Sync(const Zomb::EncounterState& State);
     void ResetPlanks();
     FVector PlankLocation(int32 Id) const;
@@ -88,6 +89,8 @@ private:
     TObjectPtr<UMaterialInstanceDynamic> Bulbs;
     UPROPERTY()
     TObjectPtr<UMaterialInstanceDynamic> LanternGlass;
+    UPROPERTY()
+    TObjectPtr<UMaterialInstanceDynamic> Panes;
     UPROPERTY()
     TMap<FColor, TObjectPtr<UMaterialInstanceDynamic>> Materials;
     UPROPERTY()

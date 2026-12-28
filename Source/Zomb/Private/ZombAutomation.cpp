@@ -12,6 +12,7 @@
 #include "GameFramework/PlayerController.h"
 #include "InputKeyEventArgs.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/App.h"
 #include "Pursuit.h"
 #include "ZombCathedral.h"
 #include "ZombGameMode.h"
@@ -426,6 +427,261 @@ private:
     int64 MarkUs = 0;
     double MarkStamina = 0;
 };
+
+// Plays from the first bell to dawn. The defender stands in the nave, aims by itself and
+// is moved to supplies and doors, so this says nothing about difficulty. With bEvade it
+// never fires and keeps away instead, so everyone who ever arrives is alive at dawn.
+// Fixed 60 Hz steps run as fast as the machine allows and never skip a frame.
+class FZombFullSiege final : public IAutomationLatentCommand
+{
+public:
+    FZombFullSiege(FAutomationTestBase& InTest, uint32 InSeed, bool bInEvade = false)
+        : Test(InTest), Seed(InSeed), bEvade(bInEvade) {}
+
+    bool Update() override
+    {
+        auto* World = GameWorld();
+        auto* Mode = World ? World->GetAuthGameMode<AZombGameMode>() : nullptr;
+        auto* Player = World ? Cast<AZombPlayer>(UGameplayStatics::GetPlayerCharacter(World, 0)) : nullptr;
+        if (!Test.TestNotNull(TEXT("Game mode"), Mode) || !Test.TestNotNull(TEXT("Defender"), Player))
+            return true;
+
+        if (bEnded)
+            return CheckReset(World, Mode);
+        const auto& State = Mode->Drill().State();
+        if (Mode->Preparing())
+        {
+            FApp::SetFixedDeltaTime(1.0 / 60);
+            FApp::SetUseFixedTimeStep(true);
+            Mode->StartSiege(Zomb::PlanSiege(Seed));
+            Place(*Player, Zomb::World(Zomb::Cathedral().Breaker) - FVector(110, 0, 0));
+            Mode->Use();
+            Test.TestTrue(TEXT("Breaker cache opens in wave one"), Mode->Drill().Claimed(Zomb::Cache::Breaker));
+            Place(*Player, Home);
+            return false;
+        }
+
+        Observe(*World, *Mode);
+        if (State.Result == Zomb::Outcome::Running && GetCurrentRunTime() < 120)
+        {
+            if (bEvade)
+                Evade(*World, *Player);
+            else
+                Defend(*World, *Mode, *Player);
+            return false;
+        }
+
+        FApp::SetUseFixedTimeStep(false);
+        Test.TestTrue(FString::Printf(TEXT("Dawn at 550 s (t=%.3f, wave %d, health %d, %d rounds, %d shells)"),
+            State.ElapsedUs / 1e6, Mode->Drill().WaveIndex() + 1, State.Health, State.Loaded + State.Reserve,
+            State.Shells + State.ShellReserve),
+            State.Result == Zomb::Outcome::Dawn && State.ElapsedUs == Zomb::Encounter::DawnUs && State.Health > 0);
+        Test.TestEqual(TEXT("Every attacker entered the world"), Seen.Num(), static_cast<int32>(Zomb::WalkerCount));
+        Test.TestEqual(TEXT("Four lulls"), Lulls, 4);
+        if (bEvade)
+            Test.TestEqual(TEXT("Everyone is still alive at dawn"), MostAlive, static_cast<int32>(Zomb::WalkerCount));
+        else
+            Test.TestTrue(TEXT("A plank staged in wave one was fitted after the second bell"), bCachePlankFitted);
+        UE_LOG(LogTemp, Display, TEXT("Zomb full siege: seed %u, health %d, most alive %d, %.0f s of wall time"),
+            Seed, State.Health, MostAlive, GetCurrentRunTime());
+
+        // One press of T is enough once the siege is over.
+        Tap(*CastChecked<APlayerController>(Player->GetController()), EKeys::T);
+        bEnded = true;
+        return false;
+    }
+
+private:
+    // The key lands on the next frame.
+    bool CheckReset(UWorld* World, AZombGameMode* Mode)
+    {
+        const auto& State = Mode->Drill().State();
+        const Zomb::Encounter Fresh;
+        const auto& Clean = Fresh.State();
+        Test.TestTrue(TEXT("Restart returns to the start screen"), Mode->Preparing() && State.ElapsedUs == 0 &&
+            State.Result == Zomb::Outcome::Running && Mode->Drill().WaveIndex() == 0 && Mode->BellCaption().IsEmpty());
+        Test.TestTrue(TEXT("Restart restores health, boards and supplies"), State.Health == Clean.Health &&
+            State.Boards == Clean.Boards && State.SideBoards == Clean.SideBoards && State.Planks == Clean.Planks &&
+            State.Loaded == Clean.Loaded && State.Reserve == Clean.Reserve && !State.HasShotgun);
+        Test.TestTrue(TEXT("Restart clears the cathedral"), !TActorIterator<AZombWalker>(World));
+        Test.TestTrue(TEXT("Restart moves the cache planks back"),
+            Mode->Scene()->PlankLocation(2).Equals(PlankHome(0), 1) && Mode->Scene()->PlankLocation(3).Equals(PlankHome(1), 1));
+        Mode->StartSiege(Zomb::PlanSiege(51), 4);
+        Test.TestTrue(TEXT("Wave five can start on its own"), State.ElapsedUs == 4 * Zomb::Encounter::WaveUs &&
+            Mode->BellCaption() == TEXT("BELL   /   WEST DOORS + SIDE GATE   /   BRUTE"));
+        Mode->RestartDrill();
+        return true;
+    }
+
+    static FVector PlankHome(int32 Index)
+    {
+        return Zomb::World(Zomb::Cathedral().BreakerPlanks[Index]) + FVector(0, 0, 4);
+    }
+
+    static void Place(AZombPlayer& Player, FVector Feet)
+    {
+        Player.SetActorLocation(Feet + FVector(0, 0, 91), false, nullptr, ETeleportType::TeleportPhysics);
+    }
+
+    void Observe(UWorld& World, AZombGameMode& Mode)
+    {
+        const auto& Run = Mode.Drill();
+        const auto& State = Run.State();
+        int32 Alive = 0;
+        for (TActorIterator<AZombWalker> It(&World); It; ++It, ++Alive)
+        {
+            if (Seen.Contains(It->Id()))
+                continue;
+            Seen.Add(It->Id());
+            const bool bWest = State.Walkers[It->Id()].Door == Zomb::Entrance::West;
+            Test.TestTrue(TEXT("Attackers arrive outside their own entrance"),
+                bWest ? It->Feet().X < -400 : It->Feet().X > Zomb::Cathedral().SideGate.X + 400);
+        }
+        MostAlive = FMath::Max(MostAlive, Alive);
+        if (Run.Lull() && !bLull && State.Result == Zomb::Outcome::Running)
+        {
+            constexpr int32 Arrived[] = {6, 14, 24, 33};
+            Test.TestEqual(TEXT("Arrivals by the lull"), Seen.Num(), Arrived[Lulls]);
+            Test.TestEqual(TEXT("The lull names the next pressure point"), Mode.BellCaption(), FString(Lulls < 2 ?
+                TEXT("NEXT   /   WEST DOORS + SIDE GATE") : TEXT("NEXT   /   WEST DOORS + SIDE GATE   /   BRUTE")));
+            if (bEvade)
+                Test.TestEqual(TEXT("Everyone lives on into the lull"), Alive, Arrived[Lulls]);
+            ++Lulls;
+        }
+        bLull = Run.Lull();
+        if (Run.WaveIndex() == 1 && Wave == 0)
+            for (int32 I = 0; I < 2; ++I)
+                Test.TestTrue(TEXT("Cache planks wait in place across the second bell"),
+                    State.Planks[2 + I] == Zomb::PlankState::Staged && Mode.Scene()->PlankLocation(2 + I).Equals(PlankHome(I), 1));
+        Wave = Run.WaveIndex();
+        bCachePlankFitted |= Wave > 0 && State.Planks[2] == Zomb::PlankState::Used;
+    }
+
+    // Move to whichever spot is farthest from the crowd before anyone comes close.
+    static void Evade(UWorld& World, AZombPlayer& Player)
+    {
+        const auto Gap = [&World](FVector Feet)
+        {
+            double Nearest = UE_DOUBLE_BIG_NUMBER;
+            for (TActorIterator<AZombWalker> It(&World); It; ++It)
+                Nearest = FMath::Min(Nearest, FVector::Dist(It->Feet(), Feet));
+            return Nearest;
+        };
+        if (Gap(Player.Feet()) > 450)
+            return;
+        const FVector Spots[] = {{1200, 0, 0}, {400, 0, 0}, {2000, 0, 0}, {600, 740, 0}, {1800, 740, 0},
+            {400, 660, 500}, {1200, 660, 500}, {2000, 660, 500}};
+        FVector Best = Spots[0];
+        for (const FVector& Spot : Spots)
+            if (Gap(Spot) > Gap(Best))
+                Best = Spot;
+        Place(Player, Best);
+    }
+
+    void Defend(UWorld& World, AZombGameMode& Mode, AZombPlayer& Player)
+    {
+        const auto& State = Mode.Drill().State();
+        const AZombWalker* Mark = nullptr;
+        FVector Head;
+        double Best = UE_DOUBLE_BIG_NUMBER;
+        bool bAlive = false;
+        for (TActorIterator<AZombWalker> It(&World); It; ++It)
+        {
+            bAlive = true;
+            const FVector Spot = It->GetActorLocation() + It->GetActorForwardVector() * 7 +
+                FVector(0, 0, 65 * Zomb::Stats(State.Walkers[It->Id()].Kind).HalfHeight / 88);
+            FHitResult Hit;
+            const FCollisionQueryParams Query(SCENE_QUERY_STAT(ZombAim), false, &Player);
+            const double Range = FVector::Dist(Spot, Player.AimOrigin());
+            if (Range < Best && World.LineTraceSingleByChannel(Hit, Player.AimOrigin(), Spot, ECC_Visibility, Query)
+                && Hit.GetActor() == *It)
+            {
+                Best = Range;
+                Mark = *It;
+                Head = Spot;
+            }
+        }
+        if (Mark)
+            Shoot(Mode, Player, Head, Best);
+        else if (!bAlive)
+            Refit(Mode, Player);
+        else if (State.CarriedPlank < 0)
+            Place(Player, Home);
+    }
+
+    void Shoot(AZombGameMode& Mode, AZombPlayer& Player, FVector Head, double Range)
+    {
+        const auto& State = Mode.Drill().State();
+        if (State.CarriedPlank >= 0)
+            Mode.Release();
+        if (State.ReloadUntilUs || State.ElapsedUs < NextShotUs)
+            return;
+        if (State.Loaded + State.Reserve > 0)
+            Mode.EquipPistol();
+        else if (State.HasShotgun && State.CarriedPlank < 0 && Range < 450)
+            Mode.EquipShotgun();
+        Player.GetController()->SetControlRotation((Head - Player.AimOrigin()).Rotation());
+        const bool bPistol = State.Equipped == Zomb::Weapon::Pistol;
+        if (bPistol ? State.Loaded == 0 : State.Shells == 0)
+            Mode.Reload();
+        else
+            Mode.Attack();
+        NextShotUs = State.ElapsedUs + 700'000;
+    }
+
+    // With nobody left alive, stock up, then take a plank to a door that lost a board.
+    void Refit(AZombGameMode& Mode, AZombPlayer& Player)
+    {
+        const auto& State = Mode.Drill().State();
+        const auto& Plan = Zomb::Cathedral();
+        const bool bWestGap = State.Boards[0] == 0;
+        if (State.CarriedPlank >= 0)
+        {
+            if (State.RepairUs > 0)
+                return;
+            Place(Player, bWestGap ? FVector(130, 0, 0) : Zomb::World(Plan.SideGate) - FVector(130, 0, 0));
+            Mode.Use();
+            return;
+        }
+        // Stock up in the first quiet moment of wave two.
+        if (Wave > 0 && !Mode.Drill().Claimed(Zomb::Cache::Vestry))
+        {
+            Place(Player, Zomb::World(Plan.Vestry) + FVector(110, 0, 0));
+            Mode.Use(); // Shotgun
+            Mode.Use(); // Cache
+            return;
+        }
+        if (!bWestGap && State.SideBoards[0] > 0)
+        {
+            Place(Player, Home);
+            return;
+        }
+        // From wave two, spend the planks staged beside the breaker in wave one first.
+        for (int32 Offset = 0; Offset < 6; ++Offset)
+        {
+            const int32 Id = (Offset + (Wave > 0 ? 2 : 0)) % 6;
+            if (State.Planks[Id] != Zomb::PlankState::Staged)
+                continue;
+            const FVector Plank = Mode.Scene()->PlankLocation(Id);
+            Place(Player, {Plank.X + (Plank.X < 1200 ? 90 : -90), Plank.Y, 0});
+            Mode.Use();
+            return;
+        }
+    }
+
+    const FVector Home{1200, 0, 0};
+    FAutomationTestBase& Test;
+    const uint32 Seed;
+    const bool bEvade;
+    TSet<int32> Seen;
+    int32 MostAlive = 0;
+    int32 Lulls = 0;
+    int32 Wave = 0;
+    int64 NextShotUs = 0;
+    bool bLull = false;
+    bool bCachePlankFitted = false;
+    bool bEnded = false;
+};
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZombWorldSmoke, "Zomb.Greybox.World",
@@ -601,6 +857,47 @@ bool FZombWorldSmoke::RunTest(const FString& Parameters)
         Waiting->Destroy();
     }
 
+    // Break and refit the west doors until all six planks are gone.
+    Zomb::Encounter Stock;
+    const auto Advice = [&]() { return AZombGameMode::Objective(Stock); };
+    const auto Break = [&]()
+    {
+        for (int32 Hit = 0; Hit < 6; ++Hit)
+        {
+            Stock.AttackBoard(0);
+            Stock.Advance(Zomb::Encounter::WalkerCooldownUs);
+        }
+    };
+    const auto Fit = [&](int32 Id)
+    {
+        Stock.PickUp(Id);
+        Stock.Advance(Zomb::Encounter::RepairDurationUs, {true, true, true});
+        TestEqual(TEXT("Fitted boards need nothing"), Advice(), FString(TEXT("Hold both entrances until dawn")));
+        Break();
+    };
+    Break();
+    TestEqual(TEXT("Staged planks"), Advice(), FString(TEXT("Take a plank and refit the west doors")));
+    Fit(0);
+    Fit(1);
+    TestEqual(TEXT("Both caches closed"), Advice(), FString(TEXT("Open the breaker or vestry cache for more planks")));
+    Zomb::Encounter Other = Stock;
+    Stock.Claim(Zomb::Cache::Vestry);
+    Fit(4);
+    Fit(5);
+    TestEqual(TEXT("Breaker cache closed"), Advice(), FString(TEXT("Open the breaker cache for more planks")));
+    Swap(Stock, Other);
+    Stock.Claim(Zomb::Cache::Breaker);
+    Fit(2);
+    Fit(3);
+    TestEqual(TEXT("Vestry cache closed"), Advice(), FString(TEXT("Open the vestry cache for more planks")));
+    Stock.Claim(Zomb::Cache::Vestry);
+    Fit(4);
+    Fit(5);
+    TestEqual(TEXT("No planks with a board missing"), Advice(), FString(TEXT("No planks left. Survive until dawn")));
+    Break();
+    TestTrue(TEXT("No planks with the doors open"), Stock.Breached() &&
+        Advice() == TEXT("No planks left. Survive until dawn"));
+
     Mode->StartDrill();
     int32 Living = 0;
     for (TActorIterator<AZombWalker> It(World); It; ++It)
@@ -635,7 +932,7 @@ bool FZombBothEntrances::Update()
         Test->AddError(TEXT("Timed out waiting for both attackers to enter and the side repair to finish"));
     else if (Mode->Preparing())
     {
-        Mode->StartAssault({Zomb::Entrance::West, Zomb::Entrance::Side});
+        Mode->StartSiege({Zomb::Entrance::West, Zomb::Entrance::Side});
         Player->SetActorLocation({112, -130, 91});
         Mode->Use();
         Test->TestEqual(TEXT("Picked up west plank"), State.CarriedPlank, 0);
@@ -695,7 +992,7 @@ public:
         if (!Test.TestNotNull(TEXT("Game mode"), Mode))
             return true;
         if (Mode->Preparing())
-            Mode->StartAssault({Zomb::Spawn(Zomb::Entrance::West, Zomb::EnemyKind::Runner),
+            Mode->StartSiege({Zomb::Spawn(Zomb::Entrance::West, Zomb::EnemyKind::Runner),
                 Zomb::Spawn(Zomb::Entrance::West, Zomb::EnemyKind::Brute)});
         const auto& State = Mode->Drill().State();
         const auto& Runner = State.Walkers[0];
@@ -840,6 +1137,104 @@ bool FZombPlaySmoke::RunTest(const FString& Parameters)
     return true;
 }
 
+// Presses T in every state. Only a paused siege or a finished one may give way to it.
+class FZombResetKey final : public IAutomationLatentCommand
+{
+public:
+    explicit FZombResetKey(FAutomationTestBase& InTest) : Test(InTest) {}
+
+    bool Update() override
+    {
+        auto* World = GameWorld();
+        auto* Mode = World ? World->GetAuthGameMode<AZombGameMode>() : nullptr;
+        auto* Player = World ? Cast<AZombPlayer>(UGameplayStatics::GetPlayerCharacter(World, 0)) : nullptr;
+        if (!Test.TestNotNull(TEXT("Game mode"), Mode) || !Test.TestNotNull(TEXT("Defender"), Player))
+            return true;
+        // Give each key a few frames to land.
+        if (GFrameCounter < MarkFrame + 3)
+            return false;
+        MarkFrame = GFrameCounter;
+
+        const auto& State = Mode->Drill().State();
+        const auto Press = [&](FKey Key) { Tap(*CastChecked<APlayerController>(Player->GetController()), Key); };
+        const bool bPaused = UGameplayStatics::IsGamePaused(World);
+        switch (Step)
+        {
+        case 0:
+            Mode->StartSiege(Zomb::PlanSiege(51), 4);
+            break;
+        case 1:
+        case 2:
+            MarkUs = State.ElapsedUs;
+            Press(EKeys::T);
+            break;
+        case 3:
+            Test.TestTrue(TEXT("T does nothing during play, even twice"),
+                Mode->Active() && !Mode->ConfirmingReset() && State.ElapsedUs > MarkUs);
+            Press(EKeys::P);
+            break;
+        case 4:
+            Test.TestTrue(TEXT("P pauses without asking"), bPaused && !Mode->ConfirmingReset());
+            Press(EKeys::T);
+            break;
+        case 5:
+            Test.TestTrue(TEXT("The first T while paused only asks"),
+                bPaused && !Mode->Preparing() && Mode->ConfirmingReset() && State.ElapsedUs > MarkUs);
+            Press(EKeys::P);
+            break;
+        case 6:
+            Test.TestTrue(TEXT("P keeps playing"), Mode->Active() && !Mode->ConfirmingReset());
+            Press(EKeys::T);
+            break;
+        case 7:
+            Test.TestTrue(TEXT("The question does not outlast the pause"), Mode->Active());
+            Press(EKeys::P);
+            break;
+        case 8:
+        case 9:
+            Test.TestTrue(TEXT("Still paused in the same siege"), bPaused && !Mode->Preparing());
+            Press(EKeys::T);
+            break;
+        case 10:
+            Test.TestTrue(TEXT("The second T while paused starts over"),
+                Mode->Preparing() && !bPaused && !Mode->ConfirmingReset() && State.ElapsedUs == 0);
+            // Then stand still in wave five until the attackers win.
+            FApp::SetFixedDeltaTime(1.0 / 60);
+            FApp::SetUseFixedTimeStep(true);
+            Mode->StartSiege(Zomb::PlanSiege(51), 4);
+            break;
+        case 11:
+            if (State.Result == Zomb::Outcome::Running && GetCurrentRunTime() < 60)
+                return false;
+            FApp::SetUseFixedTimeStep(false);
+            Test.TestTrue(TEXT("The defender died"), State.Result == Zomb::Outcome::Dead);
+            Press(EKeys::T);
+            break;
+        default:
+            Test.TestTrue(TEXT("One T after death starts over"), Mode->Preparing() && State.Health == 100);
+            Mode->RestartDrill();
+            return true;
+        }
+        ++Step;
+        return false;
+    }
+
+private:
+    FAutomationTestBase& Test;
+    int32 Step = 0;
+    uint64 MarkFrame = 0;
+    int64 MarkUs = 0;
+};
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZombResetSmoke, "Zomb.Greybox.Reset",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FZombResetSmoke::RunTest(const FString& Parameters)
+{
+    AddCommand(new FZombResetKey(*this));
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZombSuppliesSmoke, "Zomb.Greybox.Supplies",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 
@@ -850,6 +1245,21 @@ bool FZombSuppliesSmoke::RunTest(const FString& Parameters)
     if (!TestNotNull(TEXT("Start the game with -game"), Mode) || !TestTrue(TEXT("Fresh drill"), Mode->Preparing()))
         return false;
     AddCommand(new FZombPlaySupplies(*this));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZombSiegeSmoke, "Zomb.Greybox.Siege",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FZombSiegeSmoke::RunTest(const FString& Parameters)
+{
+    const UWorld* World = GameWorld();
+    const auto* Mode = World ? World->GetAuthGameMode<AZombGameMode>() : nullptr;
+    if (!TestNotNull(TEXT("Start the game with -game"), Mode) || !TestTrue(TEXT("Fresh siege"), Mode->Preparing()))
+        return false;
+    for (const uint32 Seed : {1, 7, 51})
+        AddCommand(new FZombFullSiege(*this, Seed));
+    AddCommand(new FZombFullSiege(*this, 51, true));
     return true;
 }
 

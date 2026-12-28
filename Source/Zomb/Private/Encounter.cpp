@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <utility>
 
 namespace Zomb
 {
@@ -12,6 +13,13 @@ constexpr int EncounterTubeSize = 4;
 constexpr int EncounterPelletDamage = 15;
 constexpr int EncounterFullHealth = 100;
 constexpr int EncounterDressing = 30;
+constexpr std::int64_t EncounterAlarmUs = 2'000'000; // Outlasts the gap between two blows from one attacker.
+
+// Each type arrives in thirds. The last group takes the remainder.
+constexpr int EncounterShare(int Total, int Third)
+{
+    return Third < 2 ? Total / 3 : Total - 2 * (Total / 3);
+}
 
 // Public IDs are signed to support -1. Only index an array after validation.
 constexpr std::size_t EncounterSlot(int Id)
@@ -30,24 +38,104 @@ int FirstCachePlank(Cache Which)
 }
 }
 
+SpawnPlan PlanSiege(std::uint32_t Seed)
+{
+    // Fixed arithmetic, so a seed gives the same siege on every platform.
+    std::uint64_t Random = Seed;
+    const auto Pick = [&Random](std::size_t Choices)
+    {
+        Random = Random * 6364136223846793005ULL + 1442695040888963407ULL;
+        return static_cast<std::size_t>(Random >> 33) % Choices;
+    };
+
+    SpawnPlan Plan{};
+    std::size_t Id = 0;
+    for (const Wave& Now : Waves)
+    {
+        const auto DoorOf = [&Now](int Turn)
+        {
+            return Now.SideGate && Turn % 2 ? Entrance::Side : Entrance::West;
+        };
+        for (int I = 0; I < Now.Brutes; ++I)
+            Plan[Id++] = Spawn(DoorOf(I), EnemyKind::Brute);
+        int Turn = 0;
+        for (int Third = 0; Third < 3; ++Third)
+        {
+            const std::size_t First = Id;
+            for (int I = 0; I < EncounterShare(Now.Walkers, Third); ++I)
+                Plan[Id++].Kind = EnemyKind::Walker;
+            for (int I = 0; I < EncounterShare(Now.Runners, Third); ++I)
+                Plan[Id++].Kind = EnemyKind::Runner;
+            for (std::size_t Left = Id - First; Left > 1; --Left)
+                std::swap(Plan[First + Left - 1].Kind, Plan[First + Pick(Left)].Kind);
+            for (std::size_t I = First; I < Id; ++I)
+                Plan[I].Door = DoorOf(Turn++);
+        }
+    }
+    return Plan;
+}
+
+Arrivals ArrivalsBetween(const EncounterState& State, std::int64_t FromUs, std::int64_t ToUs)
+{
+    Arrivals Coming;
+    for (const Walker& Enemy : State.Walkers)
+    {
+        if (Enemy.ReleaseUs < FromUs || Enemy.ReleaseUs >= ToUs)
+            continue;
+        (Enemy.Door == Entrance::West ? Coming.West : Coming.Side) = true;
+        Coming.Brute |= Enemy.Kind == EnemyKind::Brute;
+    }
+    return Coming;
+}
+
 Encounter::Encounter()
 {
     Restart();
 }
 
-void Encounter::Restart(const SpawnPlan& Plan)
+void Encounter::Restart(const SpawnPlan& Plan, int FirstWave)
 {
+    const auto LastWave = static_cast<int>(Waves.size()) - 1;
+    FirstWave = std::clamp(FirstWave, 0, LastWave);
     Run = {};
+    Run.ElapsedUs = FirstWave * WaveUs;
     SprintRemainingUs = FullSprintUs;
     int NextLane[2]{};
-    for (std::size_t Id = 0; Id < Plan.size(); ++Id)
+    std::size_t Id = 0;
+    for (int Index = 0; Index <= LastWave; ++Index)
     {
-        auto& Enemy = Run.Walkers[Id];
-        Enemy.Door = Plan[Id].Door;
-        Enemy.Kind = Plan[Id].Kind;
-        Enemy.Lane = NextLane[static_cast<std::size_t>(Enemy.Door)]++ % 2;
+        const Wave& Now = Waves[EncounterSlot(Index)];
+        for (int Third = 0; Third < 3; ++Third)
+        {
+            const int Group = EncounterShare(Now.Walkers, Third) + EncounterShare(Now.Runners, Third)
+                + (Third == 0 ? Now.Brutes : 0);
+            int BruteLane[2]{-1, -1};
+            for (int I = 0; I < Group; ++I, ++Id)
+            {
+                Walker& Enemy = Run.Walkers[Id];
+                Enemy.Door = Plan[Id].Door;
+                Enemy.Kind = Plan[Id].Kind;
+                Enemy.ReleaseUs = Index * WaveUs + Third * (AssaultUs / 3);
+                Enemy.Spawned = Index < FirstWave; // Skipped attackers count as dead.
+                // A faster attacker would overtake a brute in its lane and take its place at the boards.
+                const auto Door = static_cast<std::size_t>(Enemy.Door);
+                Enemy.Lane = BruteLane[Door] >= 0 ? 1 - BruteLane[Door] : NextLane[Door]++ % 2;
+                if (Enemy.Kind == EnemyKind::Brute)
+                    BruteLane[Door] = Enemy.Lane;
+            }
+        }
     }
-    Advance(0); // Release the opening pair before the first input.
+    Advance(0); // Release the opening group before the first input.
+}
+
+int Encounter::WaveIndex() const
+{
+    return static_cast<int>((std::min)(Run.ElapsedUs, DawnUs) / WaveUs);
+}
+
+bool Encounter::Lull() const
+{
+    return Run.ElapsedUs - WaveIndex() * WaveUs >= AssaultUs;
 }
 
 void Encounter::AdvanceClock(std::int64_t DeltaUs, bool Sprinting)
@@ -138,7 +226,7 @@ void Encounter::Advance(std::int64_t DeltaUs, Conditions Input, const Targets& I
         return;
 
     // Clamp before adding so even a very long frame cannot wrap or grant extra time.
-    const auto EndUs = Run.ElapsedUs + (std::min)(DeltaUs, CutoffUs - Run.ElapsedUs);
+    const auto EndUs = Run.ElapsedUs + (std::min)(DeltaUs, DawnUs - Run.ElapsedUs);
     if (CanRepair(Input))
     {
         Run.RepairDoor = Input.Door;
@@ -166,15 +254,13 @@ void Encounter::Advance(std::int64_t DeltaUs, Conditions Input, const Targets& I
             CompleteRepair();
     }
 
-    for (std::size_t Id = 0; Id < Run.Walkers.size(); ++Id)
+    for (Walker& Enemy : Run.Walkers)
     {
-        Walker& Enemy = Run.Walkers[Id];
-        const auto ReleaseUs = static_cast<std::int64_t>(Id / 2) * (AssaultUs / 3);
-        if (!Enemy.Spawned && Run.ElapsedUs >= ReleaseUs)
+        if (!Enemy.Spawned && Run.ElapsedUs >= Enemy.ReleaseUs)
         {
             Enemy.Spawned = true;
             Enemy.Health = Stats(Enemy.Kind).Health;
-            Enemy.NextAttackUs = ReleaseUs;
+            Enemy.NextAttackUs = Enemy.ReleaseUs;
         }
     }
 
@@ -188,11 +274,10 @@ void Encounter::Advance(std::int64_t DeltaUs, Conditions Input, const Targets& I
         Run.ReloadUntilUs = 0;
     }
 
-    if (Run.Result == Outcome::Running && Run.ElapsedUs == CutoffUs)
+    if (Run.Result == Outcome::Running && Run.ElapsedUs == DawnUs)
     {
         CancelRepair();
-        Run.Result = Run.FirstRepairUs >= 0 ? Outcome::Passed :
-            Breached() || Breached(Entrance::Side) ? Outcome::Failed : Outcome::Held;
+        Run.Result = Outcome::Dawn;
     }
 }
 
@@ -200,6 +285,14 @@ bool Encounter::Breached(Entrance Door) const
 {
     const auto& Boards = Run.BoardsAt(Door);
     return Boards[0] == 0 && Boards[1] == 0;
+}
+
+DoorStatus Encounter::Status(Entrance Door) const
+{
+    if (Breached(Door))
+        return DoorStatus::Breached;
+    const auto HitUs = Run.HitUsAt(Door);
+    return HitUs >= 0 && Run.ElapsedUs - HitUs < EncounterAlarmUs ? DoorStatus::Attacked : DoorStatus::Boarded;
 }
 
 double Encounter::Stamina() const
@@ -375,6 +468,7 @@ bool Encounter::AttackBoard(int WalkerId)
     RecordAttack(WalkerId, Boards[0] == 0);
     auto& Board = Boards[Boards[0] > 0 ? 0 : 1];
     Board = (std::max)(0, Board - Stats(Enemy.Kind).BoardDamage);
+    Run.LastBoardHitUs[Door == Entrance::West ? 0 : 1] = Run.ElapsedUs;
     if (Door == Run.RepairDoor)
         CancelRepair();
     return true;
@@ -417,6 +511,12 @@ bool Encounter::Claimed(Cache Which) const
 {
     const int First = FirstCachePlank(Which);
     return First >= 0 && Run.Planks[EncounterSlot(First)] != PlankState::Stored;
+}
+
+bool Encounter::PlankLeft() const
+{
+    return std::any_of(Run.Planks.begin(), Run.Planks.end(), [](PlankState Plank)
+        { return Plank != PlankState::Stored && Plank != PlankState::Used; });
 }
 
 bool Encounter::PickUp(int PlankId)

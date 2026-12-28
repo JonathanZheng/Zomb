@@ -6,18 +6,19 @@ Apple M3, 16 GB unified memory, macOS 26.5.1, Xcode 26.6 (17F113), macOS SDK 26.
 
 | Check | Evidence |
 | --- | --- |
-| Standalone C++20 | [All three suites](../Tests/run.sh) passed with warnings as errors, optimized with `NDEBUG`, and under AddressSanitizer and UndefinedBehaviorSanitizer. |
-| [Encounter](../Tests/EncounterTests.cpp) | Opening pair, both later pairs, board order, attack cooldowns, reload interruption, stamina, cache double claims, drops, damage, death and clean restart passed. A repair at 100 s and one completed exactly at 115 s pass. Starting at 112.000001 s with both boards down fails. With no repair, a run that keeps any board standing ends as a held entrance, covering untouched, damaged and lost outer boards. A last-tick obstruction preserves stock. |
+| Standalone C++20 | [All four suites](../Tests/run.sh) passed with warnings as errors, optimized with `NDEBUG`, and under AddressSanitizer and UndefinedBehaviorSanitizer. |
+| [Encounter](../Tests/EncounterTests.cpp) | Opening pair, both later pairs, board order, attack cooldowns, reload interruption, stamina, cache double claims, drops, damage, death and clean restart passed. Repairs at 100 s and exactly at dawn count, and one due a microsecond after dawn does not. A last-tick obstruction preserves stock. |
+| [Siege](../Tests/SiegeTests.cpp) | Six fixed seeds match the documented counts, thirds and entrance order. Every bell passes without changing health, boards, stock or survivors. Planks staged in wave one repair the side gate in wave two and are still there in wave five. Damage due at dawn lands first. Death, restart and starts at each wave pass. A scripted defender reaches dawn on every seed and a slow one falls. |
 | [Layout](../Tests/LayoutTests.cpp) | Probes covered both directions on the two 240 cm switchbacks, capsule support and headroom, protected gallery, alternate aisles, cache access, aiming over the parapet and emergency light coverage. Static eye-height projections of the nave, stairs, gallery and aisle were inspected locally. |
-| [Pursuit and timing](../Tests/DrillTests.cpp) | All 1,406 ordered waypoint pairs and 152 stepped walks passed using a conservative clearance model. The integrated rules exercise attack tells, breach, attack, retrieval, repair and reset. Exact and one-microsecond late starts passed at seven simulated rates from 24 to 240 Hz. Every door and repair limit is checked one centimetre inside and outside. Synthetic intervals check percentile arithmetic only. |
-| [Cutoff contacts](../Tests/DrillTests.cpp) | With 10 HP, work starting at 112 s and a continuous 500 ms tell starting at 114.5 s, both 10 ms and 16.667 ms frames now end in death at 115 s with the plank retained. An impact one microsecond earlier is lethal. One microsecond later it falls outside the drill, so the repair passes. A simultaneous nonlethal hit also cancels work. A repair completed one microsecond before that hit stands. The last board or last health lost at 115 s also resolves before a held entrance is scored. |
+| [Pursuit and timing](../Tests/DrillTests.cpp) | All 1,406 ordered waypoint pairs and 152 stepped walks passed using a conservative clearance model. The integrated rules exercise attack tells, breach, attack, retrieval, repair and reset. Repairs ending exactly on the second bell and one microsecond after it, then dawn itself, land without drift at seven simulated rates from 24 to 240 Hz. Every door and repair limit is checked one centimetre inside and outside. Synthetic intervals check percentile arithmetic only. |
+| [Dawn contacts](../Tests/DrillTests.cpp) | With 10 HP, work starting 3 s before dawn and a continuous 500 ms tell due exactly at dawn, both 10 ms and 16.667 ms frames end in death with the plank retained. An impact one microsecond earlier is lethal. One microsecond later it falls after dawn, so the run is won and the repair stands. A simultaneous nonlethal hit also cancels work. A repair completed one microsecond before that hit stands. |
 | Initial Mac build | `Scripts/ue-mac.sh build` stopped before compilation. Unreal Editor and UnrealBuildTool were unavailable, and `xcrun metal --version` reported a missing Metal Toolchain. Xcode 26.6 compatibility with this engine revision remains unverified. |
 | Mac preflight recheck | `xcrun metal --version` reported Apple Metal 32023.883. A standalone macOS shader compiled and linked with `metal` and `metallib`. The build script still stopped before compilation because the engine was unavailable at that point. |
 | UE 5.9 build | UE 5.9.0 is now installed and supported. The `ZombEditor` and `Zomb` Development targets compile without warnings, using build settings `V8` and the `Unreal5_9` include order. |
 | [Engine automation](../Source/Zomb/Private/ZombAutomation.cpp) | `Scripts/ue-mac.sh test` passed `Zomb.Greybox.World` and `Zomb.Greybox.Play` at a 60 FPS cap. The play test sends key and mouse events and waits for real frames. The clock advanced and froze during pause, mouse up raised the view, a walker damaged the board from its slot, the pair breached, entered and hit the defender, two axe swings landed at least 175 ms after the click, and the defender walked to a plank and fitted a board at 18.6 s. |
 | Test command | The play test failed on the earlier inverted mouse mapping, but the script still returned 0 because the Mac editor drops the requested exit code. The script now requires the engine's passing verdict line. With one assertion broken on purpose it returned 1. |
 | Native session | A separate Metal session is recorded in [PR 10](https://github.com/JonathanZheng/Zomb/pull/10). It covered the route up A and down B, combat, death, restart, captures and one short timing sample. |
-| Full drills | Two full 115 s runs in one offscreen 2880 × 1864 editor-hosted session used simulated key presses and mouse movement only. In the first, the pair broke the outer board, the defender shot them, took a plank and held **E** for 3 s. The board was fitted at 11.53 s and the run ended as passed at 115.000 s with 100 health. The second ended as a held entrance at 115.000 s with both boards and 100 health. Both result screens were inspected. |
+| Full drills | From before the later waves, when wave one was scored on its own at 115 s. Two full runs in one offscreen 2880 × 1864 editor-hosted session used simulated key presses and mouse movement only. In the first, the pair broke the outer board, the defender shot them, took a plank and held **E** for 3 s. The board was fitted at 11.53 s and the run ended as passed at 115.000 s with 100 health. The second ended as a held entrance at 115.000 s with both boards and 100 health. Both result screens were inspected. |
 | Still pending | The reverse route, repeatable opposing traffic, physical mouse play, muted playtests and a profile on mains power. No runtime baseline has been accepted. |
 
 ## Play and collision
@@ -26,13 +27,23 @@ Run the [launch commands](../README.md#launch-on-mac) on a configured Mac. `Zomb
 
 The runtime uses a fixed interior graph for this generated level. Each entrance has two exterior queues that feed separate attack positions. A missing last board opens the infected collision channel and releases pursuers while the player barrier stays closed. The first replacement reverses that transition at a clear threshold. All three sizes use character movement. The route sweep uses the attacker’s radius. If a defender stands against a wall where the brute cannot fit, links to the defender use player clearance.
 
-The normal drill sends all six walkers west. For a split assault, launch the game with `-ZombBothEntrances`. One walker from each pair takes the side gate. The drill HUD still tracks west. Each spawn plan entry selects an entrance and enemy kind. Distance to the entrance determines queue order within each lane.
+The siege sends wave one west and later waves to both entrances. Each spawn plan entry selects an entrance and enemy kind. Distance to the entrance determines queue order within each lane. Start at a later wave with `Scripts/ue-mac.sh play -ZombWave=2`.
 
-**Mixed drill**
+![Both entrances breached in wave five, with the side gate behind the defender](siege/breach.png)
+
+`Zomb.Greybox.Siege` plays from the first bell to dawn on seeds 1, 7 and 51 at fixed 60 Hz steps, with a scripted defender who aims perfectly and is moved between supplies and doors. A fourth run never fires and keeps away, so all 47 attackers live through each lull and are inside at dawn. The runs check arrivals, captions, cache planks across the second bell, dawn and restart. They do not measure difficulty.
+
+`Zomb.Greybox.Reset` presses T in a running siege, while paused, and after death. Nothing happens during play. While paused the first press asks and the second starts over. The siege runs above press T once at dawn. `Zomb.Greybox.World` checks the advice at the bottom of the HUD as the six planks run out.
+
+![Bottom line of the HUD after the last plank is used](siege/noplanks.png)
+
+![Pause panel after the first press of T](siege/giveup.png)
+
+**Runners and brutes**
 
 ![Runner crouching, walker reaching and brute raising both arms in a staged pose check](enemies/tells.png)
 
-Add `-ZombMixed` to replace the opening pair with a runner and a brute. Combine it with `-ZombBothEntrances` to send the brute to the side gate. Leave sound enabled to hear the gasp.
+Runners first come in wave two and brutes in wave four. Leave sound enabled to hear the gasp.
 
 * The runner crouches and gasps for 0.6 s before charging straight ahead for up to 0.55 s. Step sideways during the crouch or interrupt it with a shot.
 * The brute raises both arms for 0.9 s. Leave the 90 degree arc or move beyond 1.3 m before the slam. A nonlethal hit leaves the swing intact.
@@ -73,9 +84,22 @@ Record a continuous traversal from each floor and repeat at normal speed in both
 
 Use separate runs without screenshot capture. Select and record CPU, GPU, memory, OS and driver, engine revision, build, preset, display and internal dimensions. Warm the packaged Development build and repeat the same wave-one route three times, including the breach, pursuit, gallery pan and repair. Record exposure to active walkers. Keep scaled experiments in separate rows with all quality changes.
 
-`-ZombProfile` records wall-clock game tick intervals, excluding pauses, with nearest-rank p50, p95 and p99, the largest process memory sample taken roughly once a second, and peak active walker count. The summary appears in the game log at death or at the cutoff. `Scripts/ue-mac.sh profile` is an editor-hosted diagnostic. Confirm presented frame times and memory peaks independently in the packaged build using [Unreal Insights](https://dev.epicgames.com/documentation/unreal-engine/unreal-insights-reference-in-unreal-engine-5) and a GPU profile.
+`-ZombProfile` records wall-clock game tick intervals, excluding pauses, with nearest-rank p50, p95 and p99, the largest process memory sample taken roughly once a second, and peak active walker count. The summary appears in the game log at death or at dawn. `Scripts/ue-mac.sh profile` is an editor-hosted diagnostic. Confirm presented frame times and memory peaks independently in the packaged build using [Unreal Insights](https://dev.epicgames.com/documentation/unreal-engine/unreal-insights-reference-in-unreal-engine-5) and a GPU profile.
 
 `Scripts/ue-mac.sh profile` warns when macOS Low Power Mode is on. The early sessions used battery power. The [cathedral lamp comparison](#cathedral-lamp-cost) used mains power.
+
+### Default window
+
+`Scripts/ue-mac.sh play` on an Apple M3 with 16 GB, on battery with Low Power Mode off, in the default 3420 × 2146 borderless window. No frame cap was set. A temporary test, not kept in the branch, timed game frames with sound on. Each scale had one run: 6 s on the start screen after 8 s of warm-up, then the first 40 s of wave five with the view turning and up to 8 attackers alive.
+
+| Scale | Part | Average FPS | p50 | p95 | p99 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 50%, the `play` default | Start screen | 57.6 | 17.3 ms | 19.2 ms | 19.7 ms |
+| 50%, the `play` default | Wave five | 59.8 | 16.7 ms | 17.8 ms | 18.5 ms |
+| 100%, `ZOMB_SCALE=100` | Start screen | 19.2 | 52.2 ms | 53.5 ms | 53.8 ms |
+| 100%, `ZOMB_SCALE=100` | Wave five | 22.3 | 43.8 ms | 52.8 ms | 62.1 ms |
+
+These are editor-hosted runs. Mains power, a long warm session and a full crowd of 47 at 50% were not measured. Only `play` lowers the scale. `profile` and the packaged defaults stay at 100%.
 
 ### The first 6.5 FPS sample
 

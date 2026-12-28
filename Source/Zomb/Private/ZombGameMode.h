@@ -33,14 +33,19 @@ public:
     bool Active() const;
     bool LargeHud() const { return bLargeHud; }
     bool LightsOn() const { return bLights; }
-    bool BellCaption() const;
+    FString BellCaption() const; // Who comes next. Empty when there is nothing to announce.
+    FString BreachCaption() const;
+    FString Bearing(Zomb::Entrance Door) const; // Where that entrance is from the defender's view.
     bool CanSprint() const { return Run.CanSprint() && !bSwingPending; }
     float SwingPhase() const;
     FString Prompt() const;
+    static FString Objective(const Zomb::Encounter& Run); // The line at the bottom of the HUD.
+    bool ConfirmingReset() const { return bConfirmReset; }
 
     void StartDrill();
-    void StartAssault(const Zomb::SpawnPlan& Plan);
+    void StartSiege(const Zomb::SpawnPlan& Plan, int32 Wave = 0);
     void RestartDrill();
+    void PressReset(); // The T key.
     void PauseDrill();
     void ToggleLights();
     void CaptureView();
@@ -78,7 +83,8 @@ private:
     void PlayGasp(FVector Where);
     void StopDrillCues();
     void SetPowerAudio();
-    void PlayBell();
+    void BeginWave();
+    void PlayBell(Zomb::Arrivals Coming);
     void PlayBoardChange(Zomb::Entrance Entrance, std::size_t Index, int OldHealth, int NewHealth, bool bBreach);
     void PlayMovementAudio(const AZombPlayer& Player);
 
@@ -105,9 +111,12 @@ private:
     int64 SwingStartUs = -1;
     int64 LastDryFireUs = -1;
     int64 LastBellUs = -1;
+    Zomb::Arrivals Announced;
+    int32 FirstWave = 0; // From -ZombWave, for testing.
     bool bSwingPending = false;
     bool bStarted = false;
     bool bRepairHeld = false;
+    bool bConfirmReset = false;
     bool bLights = true;
     bool bLargeHud = false;
     bool bProfile = false;

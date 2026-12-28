@@ -117,25 +117,28 @@ void DrawMiniMap(AHUD& Hud, UCanvas& Canvas, const AZombGameMode& Mode, float Un
         }
     }
 
-    // A filled square is a full cache. It is hollow once opened.
+    // A filled square is a full cache. It is hollow once opened. Both caches and
+    // the breaker are downstairs, so they fade on the gallery plan.
+    const float Level = MapUpper(Feet.Z) ? 0.4f : 1.f;
     const auto Supply = [&](const Point& At, Cache Which)
     {
         const MapPoint Spot = MapSpot(At.X, At.Y);
         const float X = Spot.X, Y = Spot.Y;
-        Box(X - 5, Y - 5, 10, 10, Green);
+        Box(X - 5, Y - 5, 10, 10, Green.CopyWithNewOpacity(Level));
         if (Drill.Claimed(Which))
             Box(X - 3, Y - 3, 6, 6, Ground);
     };
     Supply(Where.Vestry, Cache::Vestry);
     Supply(Where.Breaker, Cache::Breaker);
     const MapPoint Vestry = MapSpot(Where.Vestry.X, Where.Vestry.Y), Breaker = MapSpot(Where.Breaker.X, Where.Breaker.Y);
-    Text(TEXT("VESTRY"), Vestry.X + 9, Vestry.Y - 6, 12, Muted);
-    Text(TEXT("BREAKER"), Breaker.X - 60, Breaker.Y - 6, 12, Muted);
+    Text(TEXT("VESTRY"), Vestry.X + 9, Vestry.Y - 6, 12, Muted.CopyWithNewOpacity(Level));
+    Text(TEXT("BREAKER"), Breaker.X - 60, Breaker.Y - 6, 12, Muted.CopyWithNewOpacity(Level));
     // A bolt on the wall behind the breaker cache.
     const float BX = Breaker.X + 9, BY = Breaker.Y;
-    Line(BX + 2, BY - 8, BX - 2, BY + 1, Amber, 2);
-    Line(BX - 2, BY + 1, BX + 3, BY - 1, Amber, 2);
-    Line(BX + 3, BY - 1, BX - 1, BY + 8, Amber, 2);
+    const FLinearColor Bolt = Amber.CopyWithNewOpacity(Level);
+    Line(BX + 2, BY - 8, BX - 2, BY + 1, Bolt, 2);
+    Line(BX - 2, BY + 1, BX + 3, BY - 1, Bolt, 2);
+    Line(BX + 3, BY - 1, BX - 1, BY + 8, Bolt, 2);
 
     // The player, pointing the way the view faces.
     const MapPoint Self = MapSpot(Feet.X, Feet.Y);

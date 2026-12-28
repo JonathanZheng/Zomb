@@ -102,7 +102,7 @@ void AZombHUD::DrawHUD()
                 CX - 332, Top + 62, 664, 23, Chalk);
             Label(TEXT("WASD  Move      Shift  Sprint      Mouse  Aim      Left click  Attack"),
                 CX - 330, Top + 100, 660, 20, Muted);
-            Label(TEXT("1  Pistol      2  Axe      R  Reload      E  Take / hold to repair      Q  Drop"),
+            Label(TEXT("1  Pistol      2  Axe      3  Shotgun      R  Reload      E  Take / hold to repair      Q  Drop"),
                 CX - 330, Top + 128, 660, 20, Muted);
             Label(TEXT("L  Lights      H  HUD size      P  Pause      T  Reset"),
                 CX - 330, Top + 156, 660, 20, Muted);
@@ -132,11 +132,14 @@ void AZombHUD::DrawHUD()
 
     Box(26, Height - 102, 245, 76, Dark);
     const FString Weapon = State.Equipped == Zomb::Weapon::Pistol ?
-        FString::Printf(TEXT("PISTOL    %02d / %02d"), State.Loaded, State.Reserve) : FString(TEXT("AXE"));
+        FString::Printf(TEXT("PISTOL    %02d / %02d"), State.Loaded, State.Reserve) :
+        State.Equipped == Zomb::Weapon::Shotgun ?
+        FString::Printf(TEXT("SHOTGUN    %d / %d"), State.Shells, State.ShellReserve) : FString(TEXT("AXE"));
     Label(Weapon, 39, Height - 92, 219, 26, Chalk);
     Label(TEXT("STA"), 40, Height - 58, 38, 17, Muted);
     Box(88, Height - 53, 165, 7, FLinearColor(0.19f, 0.22f, 0.24f));
-    Box(88, Height - 53, 1.65f * static_cast<float>(Drill.Stamina()), 7, Green);
+    // Red means too tired to swing the axe.
+    Box(88, Height - 53, 1.65f * static_cast<float>(Drill.Stamina()), 7, Drill.Stamina() < 25 ? Red : Green);
 
     const FString Prompt = Mode->Prompt();
     if (!Prompt.IsEmpty())

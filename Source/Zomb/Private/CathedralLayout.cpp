@@ -198,10 +198,7 @@ struct CathedralBuilder
         const double Face = X + Inward * 12;
         if (West)
         {
-            // A simple pump profile identifies the vestry from down the aisle.
-            Detail(Surface::Trim, {Face, Y, 169}, {8, 126, 8});
-            Detail(Surface::Supply, {Face, Y - 26, 158}, {10, 34, 11});
-            Rib(Surface::West, {Face, Y + 19, 164}, {Face, Y + 62, 140}, 10, 18);
+            // The cathedral actor hangs the shotgun here, since it can be taken.
             Plaque({X + Inward * 8, Y, 112}, Inward, 158, 18, Surface::Supply, "SHOTGUN");
         }
         else

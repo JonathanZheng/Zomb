@@ -65,6 +65,7 @@ public:
     UStaticMeshComponent* Part(USceneComponent* Parent, FVector Center, FVector Size,
         FColor Color, bool bHitTest = false);
     void Tint(UStaticMeshComponent* Mesh, FColor Color);
+    void AddShotgun(USceneComponent* Parent); // Placeholder, 104 cm long and pointing along +X.
 
 private:
     UPROPERTY()
@@ -107,6 +108,8 @@ private:
     TObjectPtr<UStaticMesh> OakShort;
     UPROPERTY()
     TArray<TObjectPtr<UStaticMeshComponent>> CacheLids;
+    UPROPERTY()
+    TObjectPtr<USceneComponent> WallShotgun;
     UPROPERTY()
     TObjectPtr<UBoxComponent> WestBlocker;
     UPROPERTY()

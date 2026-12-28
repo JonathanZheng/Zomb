@@ -26,6 +26,7 @@ bool FreshRun(const Encounter& Game)
     VERIFY_DRILL(S.Health == 100 && S.LastDamageUs == -1 && Game.Stamina() == 100);
     VERIFY_DRILL(S.Equipped == Weapon::Pistol && S.Loaded == 12 && S.Reserve == 24);
     VERIFY_DRILL(S.NextAttackUs == 0 && S.ReloadUntilUs == 0);
+    VERIFY_DRILL(!S.HasShotgun && S.Shells == 0 && S.ShellReserve == 0);
     VERIFY_DRILL(S.Boards[0] == 60 && S.Boards[1] == 60 && !Game.Breached());
     VERIFY_DRILL(S.CarriedPlank == -1 && S.RepairUs == 0 && S.FirstRepairUs == -1);
     VERIFY_DRILL(!Game.Claimed(Cache::Breaker) && !Game.Claimed(Cache::Vestry));
@@ -104,7 +105,7 @@ bool ScriptedDrill()
     VERIFY_DRILL(Game.Stamina() == 20 && !Game.AttackBoard(1) && Game.AttackPlayer(1));
     VERIFY_DRILL(Game.Claim(Cache::Breaker) && Game.PickUp(2) && !Game.CanSprint());
     Game.Advance(55 * Second, Sprinting);
-    VERIFY_DRILL(Game.Stamina() == 100 && S.Health == 90 && Game.Breached());
+    VERIFY_DRILL(Game.Stamina() == 100 && S.Health == 100 && Game.Breached());
     VERIFY_DRILL(Game.Equip(Weapon::Axe) && !Game.SwingAxe(1));
     VERIFY_DRILL(Game.Drop() && Game.SwingAxe(1) && S.Walkers[1].Health == 0);
     VERIFY_DRILL(Game.Equip(Weapon::Pistol));
@@ -344,6 +345,151 @@ bool PistolAndReload()
     return FreshRun(Game);
 }
 
+constexpr Pellets AllMiss{-1, -1, -1, -1, -1, -1, -1, -1};
+
+bool ShotgunBlast()
+{
+    Encounter Game;
+    const auto& S = Game.State();
+    VERIFY_DRILL(!Game.Equip(Weapon::Shotgun) && !Game.FireShotgun(AllMiss) && S.Equipped == Weapon::Pistol);
+    VERIFY_DRILL(Game.TakeShotgun() && !Game.TakeShotgun());
+    VERIFY_DRILL(S.Equipped == Weapon::Shotgun && S.Shells == 4 && S.ShellReserve == 0 && S.Loaded == 12);
+    VERIFY_DRILL(!Game.FirePistol(0, Hit::Head) && !Game.Reload());
+
+    // Walker 2 has not arrived. One bad pellet rejects the shot and keeps the shell.
+    VERIFY_DRILL(!Game.FireShotgun({0, 0, 0, 0, 0, 0, 0, 2}) && !Game.FireShotgun({-2, 0, 0, 0, 0, 0, 0, 0}));
+    VERIFY_DRILL(S.Shells == 4 && S.Walkers[0].Health == 50);
+    VERIFY_DRILL(Game.FireShotgun({0, 0, 0, 1, 1, 1, 1, -1}));
+    VERIFY_DRILL(S.Walkers[0].Health == 5 && S.Walkers[0].LastDamage == 45);
+    VERIFY_DRILL(S.Walkers[1].Health == 0 && S.Walkers[1].LastDamage == 60);
+    VERIFY_DRILL(S.Shells == 3 && !Game.CanWalkerAttack(0));
+
+    Game.Advance(Encounter::PumpCooldownUs - 1);
+    VERIFY_DRILL(!Game.FireShotgun(AllMiss) && S.Shells == 3);
+    Game.Advance(1);
+    VERIFY_DRILL(Game.FireShotgun(AllMiss) && S.Shells == 2 && S.Walkers[0].Health == 5);
+    Game.Advance(Encounter::PumpCooldownUs);
+
+    // The pump needs both hands, like the axe.
+    VERIFY_DRILL(Game.PickUp(0) && !Game.FireShotgun(AllMiss) && Game.Drop() && Game.FireShotgun(AllMiss));
+
+    // Taking it with full hands keeps the pistol ready.
+    Game.Restart();
+    VERIFY_DRILL(FreshRun(Game) && Game.PickUp(0) && Game.TakeShotgun());
+    VERIFY_DRILL(S.Equipped == Weapon::Pistol && Game.FirePistol(-1, Hit::Miss));
+    VERIFY_DRILL(Game.DamagePlayer(100) && !Game.Equip(Weapon::Shotgun));
+    Game.Restart();
+    VERIFY_DRILL(Game.DamagePlayer(100) && !Game.TakeShotgun());
+    return true;
+}
+
+// Empties the tube with four shells in reserve.
+bool EmptyShotgun(Encounter& Game)
+{
+    VERIFY_DRILL(Game.Claim(Cache::Vestry) && Game.TakeShotgun() && Game.State().ShellReserve == 4);
+    for (int Shot = 0; Shot < 4; ++Shot)
+    {
+        VERIFY_DRILL(Game.FireShotgun(AllMiss));
+        Game.Advance(Encounter::PumpCooldownUs);
+    }
+    VERIFY_DRILL(Game.State().Shells == 0 && !Game.FireShotgun(AllMiss));
+    return true;
+}
+
+bool InterruptedShellReload()
+{
+    constexpr auto ShellUs = Encounter::ShellDurationUs;
+    Encounter Game;
+    const auto& S = Game.State();
+    VERIFY_DRILL(EmptyShotgun(Game) && Game.Reload() && !Game.Reload());
+    const auto Has = [&S](int Shells, int Reserve) { return S.Shells == Shells && S.ShellReserve == Reserve; };
+
+    // Shells commit one at a time. An empty gun cannot cut its reload short.
+    Game.Advance(ShellUs - 1);
+    VERIFY_DRILL(Has(0, 4) && !Game.FireShotgun(AllMiss) && S.ReloadUntilUs != 0);
+    Game.Advance(1);
+    VERIFY_DRILL(Has(1, 3) && S.ReloadUntilUs == S.ElapsedUs + ShellUs);
+    Game.Advance(ShellUs);
+    VERIFY_DRILL(Has(2, 2));
+
+    // Firing, switching, or taking a plank keeps loaded shells and returns the one in hand.
+    Game.Advance(ShellUs - 1);
+    Encounter Fired = Game, Switched = Game, Carried = Game, Hurt = Game, Untouched = Game;
+    for (auto* Other : {&Fired, &Switched, &Carried})
+    {
+        const auto& O = Other->State();
+        const bool bFired = Other == &Fired;
+        VERIFY_DRILL(bFired ? Other->FireShotgun(AllMiss) :
+            Other == &Switched ? Other->Equip(Weapon::Axe) : Other->PickUp(0));
+        VERIFY_DRILL(O.ReloadUntilUs == 0 && O.Shells == (bFired ? 1 : 2) && O.ShellReserve == 2);
+        Other->Advance(10 * Second);
+        VERIFY_DRILL(O.Shells == (bFired ? 1 : 2) && O.ShellReserve == 2);
+        if (Other != &Fired)
+            VERIFY_DRILL(!Other->Reload());
+        VERIFY_DRILL(Other != &Carried || Other->Drop());
+        VERIFY_DRILL(Other->Equip(Weapon::Shotgun) && Other->Reload());
+        Other->Advance(ShellUs - 1);
+        VERIFY_DRILL(O.Shells == (bFired ? 1 : 2)); // A restart owes the full time.
+        Other->Advance(10 * Second);
+        VERIFY_DRILL(O.Shells == (bFired ? 3 : 4) && O.ShellReserve == 0 && O.ReloadUntilUs == 0);
+    }
+
+    VERIFY_DRILL(Hurt.DamagePlayer(10) && Hurt.State().ReloadUntilUs != 0);
+    VERIFY_DRILL(Hurt.DamagePlayer(100));
+    Hurt.Advance(10 * Second);
+    VERIFY_DRILL(Hurt.State().Shells == 2 && Hurt.State().ShellReserve == 2);
+
+    // One long frame loads what small steps would, and stops at a full tube.
+    VERIFY_DRILL(Untouched.Claim(Cache::Breaker));
+    Encounter Stepped = Untouched;
+    Untouched.Advance(10 * Second);
+    for (int Step = 0; Step < 1000; ++Step)
+        Stepped.Advance(Second / 100);
+    for (const auto* Done : {&Untouched, &Stepped})
+        VERIFY_DRILL(Done->State().Shells == 4 && Done->State().ShellReserve == 4 && Done->State().ReloadUntilUs == 0);
+    VERIFY_DRILL(!Untouched.Reload());
+    Game.Restart();
+    return FreshRun(Game);
+}
+
+bool CacheClaims()
+{
+    for (const Cache First : {Cache::Breaker, Cache::Vestry})
+    {
+        const Cache Other = First == Cache::Breaker ? Cache::Vestry : Cache::Breaker;
+        const std::size_t Plank = First == Cache::Breaker ? 2 : 4;
+        Encounter Game;
+        const auto& S = Game.State();
+        VERIFY_DRILL(Game.DamagePlayer(50) && Game.Claim(First));
+        VERIFY_DRILL(S.Reserve == 36 && S.ShellReserve == 4 && S.Health == 80);
+        VERIFY_DRILL(Game.PickUp(static_cast<int>(Plank)) && S.Planks[Plank + 1] == PlankState::Staged);
+
+        // Taking or moving a plank never reopens the cache.
+        const auto Once = S;
+        for (int Try = 0; Try < 3; ++Try)
+            VERIFY_DRILL(!Game.Claim(First));
+        VERIFY_DRILL(S.Reserve == Once.Reserve && S.ShellReserve == Once.ShellReserve
+            && S.Health == Once.Health && S.Planks == Once.Planks);
+        VERIFY_DRILL(Game.Drop() && !Game.Claim(First) && S.Planks[Plank] == PlankState::Dropped);
+
+        // The other cache is separate. Its dressing stops at full health.
+        VERIFY_DRILL(!Game.Claimed(Other) && Game.Claim(Other) && !Game.Claim(Other));
+        VERIFY_DRILL(S.Reserve == 48 && S.ShellReserve == 8 && S.Health == 100);
+
+        // Nothing resets at the lull or at the bell that ends it.
+        const auto Stock = S.Planks;
+        for (const auto Until : {Encounter::AssaultUs, Encounter::CutoffUs})
+        {
+            Game.Advance(Until - S.ElapsedUs);
+            VERIFY_DRILL(S.ElapsedUs == Until && S.Planks == Stock && !Game.Claim(First) && !Game.Claim(Other));
+            VERIFY_DRILL(S.Reserve == 48 && S.ShellReserve == 8 && S.Health == 100);
+        }
+        Game.Restart();
+        VERIFY_DRILL(FreshRun(Game));
+    }
+    return true;
+}
+
 bool AxeAndStamina()
 {
     Encounter Game;
@@ -381,8 +527,9 @@ bool AxeAndStamina()
 int main()
 {
     if (!WaveAndLull() || !ScriptedDrill() || !RepairDeadline() || !HeldEntrance() || !Interruptions()
-        || !DamagePriorityAndRestart() || !StagedStock() || !PistolAndReload() || !AxeAndStamina())
+        || !DamagePriorityAndRestart() || !StagedStock() || !PistolAndReload() || !ShotgunBlast()
+        || !InterruptedShellReload() || !CacheClaims() || !AxeAndStamina())
         return 1;
-    std::puts("Encounter passed: wave, combat, stamina, stock, repair at 100 s and 115 s, held entrance, late failure, death and restart.");
+    std::puts("Encounter passed: wave, combat, shotgun, stamina, stock, caches, repair at 100 s and 115 s, held entrance, late failure, death and restart.");
     return 0;
 }

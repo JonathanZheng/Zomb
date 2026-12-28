@@ -3,6 +3,7 @@
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "Engine/Texture2D.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
 #include "MiniMap.h"
@@ -144,7 +145,7 @@ void DrawMiniMap(AHUD& Hud, UCanvas& Canvas, const AZombGameMode& Mode, float Un
     const auto Arrow = [&](float Size, FLinearColor Color)
     {
         FCanvasTriangleItem Item((Centre + Ahead * 1.3 * Size) * Unit, (Centre - Ahead * Size + Across * Size) * Unit,
-            (Centre - Ahead * Size - Across * Size) * Unit, GWhiteTexture);
+            (Centre - Ahead * Size - Across * Size) * Unit, Canvas.DefaultTexture->GetResource());
         Item.SetColor(Color);
         Canvas.DrawItem(Item);
     };

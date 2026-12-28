@@ -95,6 +95,7 @@ struct CathedralBuilder
         const double BackX = FarX - Inward * 32;
         const double PortalX = DoorX - Inward * 32;
         const bool West = Inward > 0;
+        Plan.Landings[West ? 0 : 1] = {(FarX + BendX) / 2, (LowerY + UpperY) / 2, Turn};
         Mass(Surface::Wall, {BackX, 228, 0}, {FarX, 812, 900});
         Mass(Surface::Wall, {FarX, 228, 0}, {PortalX, 260, 900});
         Mass(Surface::Wall, {FarX, 780, 0}, {PortalX, 812, 900});
@@ -205,7 +206,7 @@ struct CathedralBuilder
         {
             Detail(Surface::Trim, {Face, Y, 150}, {8, 108, 78});
             Detail(Surface::Iron, {Face + Inward * 6, Y, 150}, {6, 22, 62});
-            Detail(Surface::Supply, {Face + Inward * 12, Y, 159}, {12, 56, 14});
+            // The cathedral actor moves the breaker handle with the power.
             Detail(Surface::Iron, {X + Inward * 32, Y, 304}, {64, 70, 8});
             Detail(Surface::Lantern, {X + Inward * 44, Y, 296}, {24, 44, 8});
         }

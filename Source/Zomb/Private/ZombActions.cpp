@@ -166,6 +166,76 @@ void AZombGameMode::ResolveAttack(bool bAxe)
     }
 }
 
+bool AZombGameMode::NearBreaker() const
+{
+    const auto* Player = Defender();
+    if (!Player || Run.State().Mains != Zomb::Power::Tripped)
+        return false;
+    const FVector Handle = Zomb::World(Zomb::Cathedral().Breaker) + FVector(66, 0, 140);
+    return FVector::Dist(Player->AimOrigin(), Handle) <= 190 &&
+        !GetWorld()->LineTraceTestByObjectType(Player->AimOrigin(), Handle,
+            FCollisionObjectQueryParams(ECC_WorldStatic));
+}
+
+void AZombGameMode::HoldBreaker()
+{
+    if (Active() && NearBreaker())
+        Run.HoldBreaker();
+}
+
+int32 AZombGameMode::LandingAt(FVector Feet) const
+{
+    const auto& Landings = Zomb::Cathedral().Landings;
+    for (std::size_t I = 0; I < Landings.size(); ++I)
+    {
+        const FVector Offset = Feet - Zomb::World(Landings[I]);
+        if (FMath::Abs(Offset.X) <= 130 && FMath::Abs(Offset.Y) <= 110 && FMath::Abs(Offset.Z) <= 20)
+            return static_cast<int32>(I);
+    }
+    return INDEX_NONE;
+}
+
+void AZombGameMode::PlaceTrap(Zomb::Trap Kind)
+{
+    if (!Active() || !Defender())
+        return;
+    const int32 Id = LandingAt(Defender()->Feet());
+    if (Id == INDEX_NONE || !Run.PlaceTrap(Id, Kind))
+        return;
+    PlayCue(Zomb::Cue::Reload, Zomb::World(Zomb::Cathedral().Landings[Id]), 0.6f);
+    RecordPose(*FString::Printf(TEXT("stair %s placed %s"), Id ? TEXT("B") : TEXT("A"),
+        Kind == Zomb::Trap::Snare ? TEXT("snare") : TEXT("plate")));
+    Cathedral->Sync(Run.State());
+}
+
+FString AZombGameMode::TrapCaption() const
+{
+    return LastTrapUs >= 0 && Run.State().ElapsedUs - LastTrapUs < 3'000'000 ? TrapMessage : FString();
+}
+
+void AZombGameMode::CheckTraps()
+{
+    const auto& State = Run.State();
+    for (int32 Id = 0; Id < static_cast<int32>(State.Traps.size()); ++Id)
+    {
+        if (State.Traps[Id] == Zomb::Trap::None)
+            continue;
+        Zomb::Encounter::Occupants Present{};
+        for (int32 I = 0; I < Walkers.Num(); ++I)
+            Present[I] = Walkers[I] && LandingAt(Walkers[I]->Feet()) == Id;
+        const auto Fired = Run.Trigger(Id, Present);
+        if (Fired == Zomb::Trap::None)
+            continue;
+        const bool bWire = Fired == Zomb::Trap::Snare;
+        PlayCue(bWire ? Zomb::Cue::Crack : Zomb::Cue::PowerTrip,
+            Zomb::World(Zomb::Cathedral().Landings[Id]), 0.8f, bWire ? 1.2f : 1.8f);
+        LastTrapUs = State.ElapsedUs;
+        TrapMessage = FString::Printf(TEXT("STAIR %s   /   %s"), Id ? TEXT("B") : TEXT("A"),
+            bWire ? TEXT("SNARE CAUGHT") : TEXT("PLATE FIRED"));
+        RecordPose(*TrapMessage);
+    }
+}
+
 bool AZombGameMode::DoorClear(Zomb::Entrance Door) const
 {
     for (const auto& Enemy : Walkers)
@@ -307,6 +377,23 @@ FString AZombGameMode::Objective(const Zomb::Encounter& Run)
 
 FString AZombGameMode::Prompt() const
 {
+    if (NearBreaker())
+        return FindUse().Kind == Action::Breaker ? TEXT("Hold F   /   Restore power   3 s      E   /   Cache") :
+            TEXT("Hold F   /   Restore power   3 s");
+    if (const auto* Player = Defender())
+    {
+        const int32 Id = LandingAt(Player->Feet());
+        if (Id != INDEX_NONE)
+        {
+            const auto& State = Run.State();
+            if (State.Traps[Id] == Zomb::Trap::Snare)
+                return TEXT("Wire snare armed");
+            if (State.Traps[Id] == Zomb::Trap::Plate)
+                return LightsOn() ? TEXT("Arc plate live") : TEXT("Arc plate waiting for power");
+            if (State.Kits > 0)
+                return TEXT("Z   /   Wire snare      X   /   Arc plate");
+        }
+    }
     const Focus Selection = FindUse();
     switch (Selection.Kind)
     {

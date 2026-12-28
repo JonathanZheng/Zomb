@@ -92,6 +92,21 @@ void AZombHUD::DrawHUD()
     Label(Mode->LightsOn() ? TEXT("WORK LIGHTS") : TEXT("EMERGENCY ONLY"),
         Width - 229, 66, 191, 18, Mode->LightsOn() ? Muted : Amber);
 
+    Box(Width - 241, 108, 215, 38, Dark);
+    Label(FString::Printf(TEXT("TRAP KITS    %d"), State.Kits), Width - 229, 117, 191, 20, Chalk);
+    if (State.Mains == Zomb::Power::Tripped && !bEnded)
+    {
+        Box(Width - 241, 153, 215, 61, Dark);
+        Box(Width - 241, 153, 5, 61, Amber);
+        Label(TEXT("POWER OUT"), Width - 228, 161, 189, 19, Amber);
+        Label(TEXT("Breaker below stair B"), Width - 228, 185, 189, 18, Chalk);
+    }
+    if (const FString Trap = Mode->TrapCaption(); !Trap.IsEmpty())
+    {
+        Box(26, 192, 268, 38, Dark);
+        Label(Trap, 39, 201, 242, 20, Amber);
+    }
+
     if (Mode->Preparing() || bPaused || bEnded)
     {
         const bool bSuccess = State.Result == Zomb::Outcome::Dawn;
@@ -121,7 +136,7 @@ void AZombHUD::DrawHUD()
                 CX - 330, Top + 100, 660, 20, Muted);
             Label(TEXT("1  Pistol      2  Axe      3  Shotgun      R  Reload      E  Take / hold to repair      Q  Drop"),
                 CX - 330, Top + 128, 660, 20, Muted);
-            Label(TEXT("L  Lights      H  HUD size      P  Pause, then T to start over"),
+            Label(TEXT("Z / X  Landing traps      Hold F  Breaker      H  HUD size      P  Pause, then T to reset"),
                 CX - 330, Top + 156, 660, 20, Muted);
             Label(Mode->ConfirmingReset() ? TEXT("T    /    Start over            P    /    Keep playing") :
                 bPaused ? TEXT("P    /    Resume") : TEXT("ENTER    /    Begin the siege"),
@@ -192,7 +207,10 @@ void AZombHUD::DrawHUD()
     {
         Box(CX - 210, CY + 78, 420, 52, Dark);
         Label(Prompt, CX - 196, CY + 92, 392, 24, Chalk);
-        if (State.RepairUs > 0)
+        if (State.BreakerStartUs >= 0)
+            Box(CX - 210, CY + 126, 420.f * (State.ElapsedUs - State.BreakerStartUs) /
+                Zomb::Encounter::BreakerDurationUs, 5, Green);
+        else if (State.RepairUs > 0)
             Box(CX - 210, CY + 126, 420.f * State.RepairUs / Zomb::Encounter::RepairDurationUs, 5, Green);
     }
     Box(CX - 233, Height - 76, 466, 50, Dark);

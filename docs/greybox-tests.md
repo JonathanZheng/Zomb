@@ -33,6 +33,12 @@ The siege sends wave one west and later waves to both entrances. Each spawn plan
 
 `Zomb.Greybox.Siege` plays from the first bell to dawn on seeds 1, 7 and 51 at fixed 60 Hz steps, with a scripted defender who aims perfectly and is moved between supplies and doors. A fourth run never fires and keeps away, so all 47 attackers live through each lull and are inside at dawn. The runs check arrivals, captions, cache planks across the second bell, dawn and restart. They do not measure difficulty.
 
+`Zomb.Greybox.Reset` presses T in a running siege, while paused, and after death. Nothing happens during play. While paused the first press asks and the second starts over. The siege runs above press T once at dawn. `Zomb.Greybox.World` checks the advice at the bottom of the HUD as the six planks run out.
+
+![Bottom line of the HUD after the last plank is used](siege/noplanks.png)
+
+![Pause panel after the first press of T](siege/giveup.png)
+
 **Runners and brutes**
 
 ![Runner crouching, walker reaching and brute raising both arms in a staged pose check](enemies/tells.png)
@@ -81,6 +87,19 @@ Use separate runs without screenshot capture. Select and record CPU, GPU, memory
 `-ZombProfile` records wall-clock game tick intervals, excluding pauses, with nearest-rank p50, p95 and p99, the largest process memory sample taken roughly once a second, and peak active walker count. The summary appears in the game log at death or at dawn. `Scripts/ue-mac.sh profile` is an editor-hosted diagnostic. Confirm presented frame times and memory peaks independently in the packaged build using [Unreal Insights](https://dev.epicgames.com/documentation/unreal-engine/unreal-insights-reference-in-unreal-engine-5) and a GPU profile.
 
 `Scripts/ue-mac.sh profile` warns when macOS Low Power Mode is on. The early sessions used battery power. The [cathedral lamp comparison](#cathedral-lamp-cost) used mains power.
+
+### Default window
+
+`Scripts/ue-mac.sh play` on an Apple M3 with 16 GB, on battery with Low Power Mode off, in the default 3420 × 2146 borderless window. No frame cap was set. A temporary test, not kept in the branch, timed game frames with sound on. Each scale had one run: 6 s on the start screen after 8 s of warm-up, then the first 40 s of wave five with the view turning and up to 8 attackers alive.
+
+| Scale | Part | Average FPS | p50 | p95 | p99 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 50%, the `play` default | Start screen | 57.6 | 17.3 ms | 19.2 ms | 19.7 ms |
+| 50%, the `play` default | Wave five | 59.8 | 16.7 ms | 17.8 ms | 18.5 ms |
+| 100%, `ZOMB_SCALE=100` | Start screen | 19.2 | 52.2 ms | 53.5 ms | 53.8 ms |
+| 100%, `ZOMB_SCALE=100` | Wave five | 22.3 | 43.8 ms | 52.8 ms | 62.1 ms |
+
+These are editor-hosted runs. Mains power, a long warm session and a full crowd of 47 at 50% were not measured. Only `play` lowers the scale. `profile` and the packaged defaults stay at 100%.
 
 ### The first 6.5 FPS sample
 

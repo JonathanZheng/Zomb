@@ -13,9 +13,11 @@ Scripts/ue-mac.sh test
 Scripts/ue-mac.sh play
 ```
 
-`play` opens the whole siege. Press Enter to ring the first bell. For testing, add `-ZombWave=4` to begin at any wave from 1 to 5 with fresh supplies and unbroken boards. Each siege logs its seed. Add `-ZombSeed=51` to repeat one.
+`play` opens the whole siege. Press Enter to ring the first bell. For testing, add `-ZombWave=4` to begin at any wave from 1 to 5 with fresh supplies and unbroken boards. Each siege logs its seed. Add `-ZombSeed=51` to repeat one. To quit, press Control+C in the terminal you launched from.
 
-`build` requests the Development targets `ZombEditor` and `Zomb`. `test` starts the game with NullRHI, checks both entrances, plays the opening breach and a vestry supply run with simulated input, runs all five waves to dawn, and exits with an error if any check fails or the run does not finish. For interactive Play in Editor, use `Scripts/ue-mac.sh editor`, then press Play at the default player start. The engine's empty Entry map is expected before play. The game mode builds both floors together at startup using engine primitives, then places the player facing west. No project map, starter pack, audio or external assets are required.
+`play` renders the scene at 50% scale so it runs smoothly on an Apple M3, about 58 to 60 FPS in the default window against 19 to 22 at full scale. The HUD stays at full resolution. Set `ZOMB_SCALE` to change it, for example `ZOMB_SCALE=100 Scripts/ue-mac.sh play` for full detail. The [measurements](docs/greybox-tests.md#default-window) list the conditions.
+
+`build` requests the Development targets `ZombEditor` and `Zomb`. `test` starts the game with NullRHI, checks both entrances, plays the opening breach and a vestry supply run with simulated input, runs all five waves to dawn, checks when T may restart, and exits with an error if any check fails or the run does not finish. For interactive Play in Editor, use `Scripts/ue-mac.sh editor`, then press Play at the default player start. The engine's empty Entry map is expected before play. The game mode builds both floors together at startup using engine primitives, then places the player facing west. No project map, starter pack, audio or external assets are required.
 
 ## Controls
 
@@ -27,7 +29,8 @@ Scripts/ue-mac.sh play
 | E | Take the shotgun, open the nearest cache or take one plank |
 | Hold E at a clear opening | Fit a board in three uninterrupted seconds |
 | Q | Leave the carried plank at your feet |
-| P, T | Pause or resume, reset to the start screen |
+| P | Pause or resume |
+| T | Start over at once after death or dawn. During a siege, pause with P and press T twice |
 | L, H, K | Toggle diagnostic work lights, change HUD size, request a viewport capture |
 
 Each wave is a 90-second assault and a 25-second lull. Attackers arrive in three groups, 30 seconds apart. Survivors stay through the lull, and so do your boards, supplies and wounds. From wave two they also use the side gate. A bell tolls over each entrance about to be attacked and a caption names it. The panels at the top left track both entrances and which way they lie from your view.

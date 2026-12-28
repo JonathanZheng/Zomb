@@ -33,6 +33,8 @@ The siege sends wave one west and later waves to both entrances. Each spawn plan
 
 `Zomb.Greybox.Siege` plays from the first bell to dawn on seeds 1, 7 and 51 at fixed 60 Hz steps, with a scripted defender who aims perfectly and is moved between supplies and doors. A fourth run never fires and keeps away, so all 47 attackers live through each lull and are inside at dawn. The runs check arrivals, captions, cache planks across the second bell, dawn and restart. They do not measure difficulty.
 
+`Zomb.Greybox.Shotgun` fires one blast at a walker 0.9, 2.5, 6 and 12 m down the nave and bounds the damage at each range.
+
 `Zomb.Greybox.Reset` presses T in a running siege, while paused, and after death. Nothing happens during play. While paused the first press asks and the second starts over. The siege runs above press T once at dawn. `Zomb.Greybox.World` checks the advice at the bottom of the HUD as the six planks run out.
 
 ![Bottom line of the HUD after the last plank is used](siege/noplanks.png)

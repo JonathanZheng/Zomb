@@ -1,5 +1,7 @@
 #include "Encounter.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <limits>
@@ -390,6 +392,33 @@ bool ShotgunAgainstSpecials()
     return true;
 }
 
+// Every blast fills the whole circle, however the pattern is turned.
+bool RoundPelletSpread()
+{
+    for (const double Roll : {0.0, 0.7, 2.0, 3.9, 6.28})
+    {
+        const auto Spread = PelletSpread(Roll);
+        double Nearest = 1, Farthest = 0, Right = 0, Left = 0, Up = 0, Down = 0;
+        int Inner = 0;
+        for (std::size_t I = 0; I < Spread.size(); ++I)
+        {
+            const double Out = std::hypot(Spread[I].Right, Spread[I].Up);
+            Nearest = std::min(Nearest, Out);
+            Farthest = std::max(Farthest, Out);
+            Inner += Out < 0.6;
+            Right = std::max(Right, Spread[I].Right);
+            Left = std::min(Left, Spread[I].Right);
+            Up = std::max(Up, Spread[I].Up);
+            Down = std::min(Down, Spread[I].Up);
+            for (std::size_t J = 0; J < I; ++J)
+                VERIFY_DRILL(std::hypot(Spread[I].Right - Spread[J].Right, Spread[I].Up - Spread[J].Up) > 0.35);
+        }
+        VERIFY_DRILL(Nearest == 0 && Farthest > 0.999 && Farthest < 1.001 && Inner >= 2 && Inner <= 4);
+        VERIFY_DRILL(Right > 0.5 && Left < -0.5 && Up > 0.5 && Down < -0.5);
+    }
+    return true;
+}
+
 // Empties the tube with four shells in reserve.
 bool EmptyShotgun(Encounter& Game)
 {
@@ -535,7 +564,7 @@ int main()
 {
     if (!WaveAndLull() || !ScriptedDrill() || !RepairAtDawn() || !Interruptions()
         || !DamagePriorityAndRestart() || !StagedStock() || !PistolAndReload() || !ShotgunBlast()
-        || !ShotgunAgainstSpecials() || !InterruptedShellReload() || !CacheClaims() || !AxeAndStamina())
+        || !ShotgunAgainstSpecials() || !RoundPelletSpread() || !InterruptedShellReload() || !CacheClaims() || !AxeAndStamina())
         return 1;
     std::puts("Encounter passed: wave, combat, shotgun, stamina, stock, caches, repair at 100 s and at dawn, death and restart.");
     return 0;

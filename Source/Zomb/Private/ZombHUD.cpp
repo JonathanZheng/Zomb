@@ -3,6 +3,7 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "ZombGameMode.h"
 
@@ -143,6 +144,28 @@ void AZombHUD::DrawHUD()
     }
     for (const auto& Enemy : State.Walkers)
         bHit |= Enemy.LastHitUs >= 0 && State.ElapsedUs - Enemy.LastHitUs < 130'000;
+    // The circle the pellets land in. The camera holds its horizontal field of view.
+    if (const auto* View = GetOwningPlayerController(); View && View->PlayerCameraManager
+        && State.Equipped == Zomb::Weapon::Shotgun)
+    {
+        const float Radius = static_cast<float>(Size.X / 2.0 *
+            FMath::Tan(FMath::DegreesToRadians(Zomb::ShotgunSpreadDegrees)) /
+            FMath::Tan(FMath::DegreesToRadians(View->PlayerCameraManager->GetFOVAngle() / 2.0)));
+        const auto Ring = [&](float Width, FLinearColor Color)
+        {
+            constexpr int32 Sides = 48;
+            FVector2f From(Size.X / 2.f + Radius, Size.Y / 2.f);
+            for (int32 I = 1; I <= Sides; ++I)
+            {
+                const float Turn = UE_TWO_PI * I / Sides;
+                const FVector2f To(Size.X / 2.f + Radius * FMath::Cos(Turn), Size.Y / 2.f + Radius * FMath::Sin(Turn));
+                DrawLine(From.X, From.Y, To.X, To.Y, Color, Width * Unit);
+                From = To;
+            }
+        };
+        Ring(4, Dark);
+        Ring(2, Chalk);
+    }
     Box(CX - 3, CY - 3, 6, 6, Dark);
     Box(CX - 1.5f, CY - 1.5f, 3, 3, Chalk);
     if (bHit)

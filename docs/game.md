@@ -48,7 +48,7 @@ Start with 100 health, an axe, a loaded 12-round pistol, 24 spare rounds, two st
 
 ## A fight at arm's length
 
-Pistol hits deal 25 damage, doubled on headshots. The pump shotgun delivers eight 15-damage pellets with broad spread and an interruptible shell reload. It fires every 0.9 s and loads one shell every 0.6 s. Firing, changing weapon or taking a plank stops the reload and keeps the shells already loaded. The axe deals 50 per swing and staggers light enemies. Each swing spends 25 of 100 stamina. Sprint drains 20 per second and resting restores 20 per second. Keep a reserve to escape.
+Pistol hits deal 25 damage, doubled on headshots. The pump shotgun delivers eight 15-damage pellets inside a 5 degree cone, which the crosshair draws as a circle, and an interruptible shell reload. It fires every 0.9 s and loads one shell every 0.6 s. Firing, changing weapon or taking a plank stops the reload and keeps the shells already loaded. The axe deals 50 per swing and staggers light enemies. Each swing spends 25 of 100 stamina. Sprint drains 20 per second and resting restores 20 per second. Keep a reserve to escape.
 
 | Threat | Health | Player / board damage per hit | Tell and response |
 | --- | ---: | ---: | --- |

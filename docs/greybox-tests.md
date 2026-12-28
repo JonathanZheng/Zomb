@@ -158,7 +158,7 @@ At 2880 × 1864 output, **55%** was the highest tested packaged scale that avera
 | 55% | 78.83 / 64.33 | 15.19 / 18.96 |
 | 50% | 89.57 / 83.03 | 14.57 / 14.49 |
 
-Two additional packaged sweeps from 65% toward 35% reset to 100% between steps. Both crashed in `FSceneCullingBuilder::ProcessPostSceneUpdate` before saving frames. The second log reported the `UploadDataProxy == nullptr` assertion. Their partial timings are excluded. Both shorter sweeps above stepped down directly. The trigger remains unknown.
+Two additional packaged sweeps from 65% toward 35% reset to 100% between steps. Both crashed in `FSceneCullingBuilder::ProcessPostSceneUpdate` before saving frames. The second log reported the `UploadDataProxy == nullptr` assertion. Their partial timings are excluded. Both shorter sweeps above stepped down directly. The cause was later traced to an [engine race](technical.md#scene-culling-crash-in-ue-590) that needs no scale change.
 
 ### Battery run conditions
 
@@ -217,7 +217,7 @@ The three paired gains were 17.4%, 14.7% and 15.7%. Median FPS rose 14.9% (28.11
 
 With the same output size, **60%** screen percentage reached 83.06 FPS and 14.23 ms frame p95 with B. A separate **55%** baseline check reached 76.31 FPS and 16.41 ms p95. Each used one fresh launch, a single scale change, 4 s warm-up and an 8 s measured pass after settling. Both cleared 60 FPS. Higher scales may also pass. The project still defaults to 100%.
 
-Three exploratory launches with other lamp settings hit the [scene culling assertion](https://github.com/JonathanZheng/Zomb/issues/29) at fixed 100% scale. One further launch exited abnormally after changing to 60%. Their incomplete timings are excluded. The trigger remains unknown.
+Three exploratory launches with other lamp settings hit the [scene culling assertion](https://github.com/JonathanZheng/Zomb/issues/29) at fixed 100% scale. One further launch exited abnormally after changing to 60%. Their incomplete timings are excluded. The cause was later traced to an [engine race](technical.md#scene-culling-crash-in-ue-590) that needs no scale change.
 
 At full power, 101 pairs of attenuation spheres intersected, down from 136. Work/work, work/emergency and emergency/emergency counts changed from 37/72/27 to 32/54/15. On a 25 cm grid at Z = 160 cm across X = 0 to 2400 and Y = -450 to 950, mean coverage fell from 6.09 lamps to 3.81 and the peak from ten to seven. These are geometric counts without occlusion.
 

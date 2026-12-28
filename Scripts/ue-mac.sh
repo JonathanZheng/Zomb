@@ -45,6 +45,7 @@ case "${1:-check}" in
         ;;
     package)
         app="$HOME/Applications/Zomb.app"
+        staged=Saved/StagedBuilds/Mac/Zomb.app
         if pgrep -f "$app/" >/dev/null; then
             echo "Quit Zomb before replacing it." >&2
             exit 1
@@ -54,11 +55,16 @@ case "${1:-check}" in
         cp Config/DefaultEngine.ini "$out/"
         trap 'cp "$out/DefaultEngine.ini" Config/; rm -rf "$out" Saved/Cooked Saved/StagedBuilds' EXIT
         "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun -project="$project" -platform=Mac \
-            -clientconfig=Development -build -cook -stage -pak -archive -archivedirectory="$out" \
+            -clientconfig=Development -build -cook -stage -pak \
             -nodebuginfo -nop4 -unattended -utf8output -ubtargs=-MaxParallelActions=1
+        # Take the staged app. The copy that -archive makes has no game content.
+        if [ ! -f "$staged/Contents/UE/Zomb/Content/Paks/Zomb-Mac.pak" ]; then
+            echo "The staged app has no game content." >&2
+            exit 1
+        fi
         mkdir -p "$HOME/Applications"
         rm -rf "$app"
-        mv "$out/Mac/Zomb.app" "$app"
+        mv "$staged" "$app"
         echo "Packaged $app"
         ;;
     play)

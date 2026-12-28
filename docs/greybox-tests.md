@@ -117,9 +117,11 @@ A script played this run. It pressed Enter, then aimed, fired and moved for the 
 
 These are intervals between game ticks from one run. The memory figure is the process footprint that macOS reports. Later waves, mains power, a long session and presented frame times were not measured in the app.
 
-The container holds every file from the pistol, axe, sound, oak, stone and light folders. The same run found all 19 sounds loaded, with sounds playing. The images show the start screen, the pistol, the axe and the pause screen.
+The container holds every file from the pistol, axe, sound, oak, stone and light folders. The same run found all 19 sounds loaded, with sounds playing. The images show the start screen, the pistol and the axe from that run. The pause screen and the question before quitting come from a later `Zomb.Packaged.Quit` run.
 
 ![Four views from the packaged app](packaged/app.png)
+
+![The question before quitting a siege](packaged/quit.png)
 
 To repeat the run, quit Zomb and enter this in Terminal. The result is the `Zomb packaged wave` line in the [app log](../README.md#play-the-app-on-mac). `Zomb.Packaged.Quit` starts a siege, pauses and resumes with Escape, then quits with Q and Enter.
 

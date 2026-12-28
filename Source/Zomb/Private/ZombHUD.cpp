@@ -5,7 +5,9 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "MiniMap.h"
 #include "ZombGameMode.h"
+#include "ZombMiniMap.h"
 
 void AZombHUD::DrawHUD()
 {
@@ -55,13 +57,19 @@ void AZombHUD::DrawHUD()
     const bool bEnded = State.Result != Zomb::Outcome::Running;
     const bool bPaused = UGameplayStatics::IsGamePaused(this);
 
+    // The map takes the corner and the entrance panels sit under it. The end
+    // screen needs that room, so the map is left off there.
+    if (!bEnded)
+        DrawMiniMap(*this, *Canvas, *Mode, Unit);
+    const float PanelTop = bEnded ? 24.f : static_cast<float>(Zomb::MapPanelTop + Zomb::MapPanelHeight) + 8;
+
     // One panel per entrance. The words carry the state without the colours.
     const Zomb::Entrance Doors[] = {Zomb::Entrance::West, Zomb::Entrance::Side};
     for (int32 Row = 0; Row < 2; ++Row)
     {
         const auto Door = Doors[Row];
         const auto Status = Drill.Status(Door);
-        const float Top = 24 + 84.f * Row;
+        const float Top = PanelTop + 84.f * Row;
         const FLinearColor Shade = Status == Zomb::DoorStatus::Breached ? Red :
             Status == Zomb::DoorStatus::Attacked ? Amber : Chalk;
         Box(26, Top, 268, 77, Dark);
@@ -103,8 +111,9 @@ void AZombHUD::DrawHUD()
     }
     if (const FString Trap = Mode->TrapCaption(); !Trap.IsEmpty())
     {
-        Box(26, 192, 268, 38, Dark);
-        Label(Trap, 39, 201, 242, 20, Amber);
+        // Under the two entrance panels, wherever those sit.
+        Box(26, PanelTop + 168, 268, 38, Dark);
+        Label(Trap, 39, PanelTop + 177, 242, 20, Amber);
     }
 
     if (Mode->Preparing() || bPaused || bEnded)

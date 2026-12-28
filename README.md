@@ -35,7 +35,9 @@ Scripts/ue-mac.sh play
 | T | Start over at once after death or dawn. During a siege, pause with P and press T twice |
 | L, H, K | Toggle diagnostic work lights, change HUD size, request a viewport capture |
 
-Each wave is a 90-second assault and a 25-second lull. Attackers arrive in three groups, 30 seconds apart. Survivors stay through the lull, and so do your boards, supplies and wounds. From wave two they also use the side gate. A bell tolls over each entrance about to be attacked and a caption names it. The panels at the top left track both entrances and which way they lie from your view.
+Each wave is a 90-second assault and a 25-second lull. Attackers arrive in three groups, 30 seconds apart. Survivors stay through the lull, and so do your boards, supplies and wounds. From wave two they also use the side gate. A bell tolls over each entrance about to be attacked and a caption names it. The panels under the mini map track both entrances and which way they lie from your view.
+
+The mini map in the top left corner shows the floor you are on, with you as the arrow. East, toward the side gate, is always to the right. Each entrance has a bar for its outer and inner board that shortens with damage, an amber frame while attacked and a red cross once breached. A and B are the stairs. The green squares are the vestry and breaker caches, hollow once opened, and the bolt is the breaker. They fade on the gallery, since they are downstairs. Enemies are left off on purpose, so you still have to find attacks by sound. The end screen hides the map.
 
 The bells for waves three and five cut the work lights and disable arc plates. Follow the lanterns and glowing stair edges to the breaker above the east cache. Releasing F, stepping away or taking damage cancels the reset. The diagnostic L key cannot restore a tripped breaker.
 

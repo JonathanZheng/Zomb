@@ -1,3 +1,4 @@
+#include "BoardAudio.h"
 #include "DrillClock.h"
 #include "DrillProfile.h"
 #include "Encounter.h"
@@ -117,6 +118,17 @@ void CheckRoutes()
         return true;
     };
 
+    for (auto Door : {Entrance::West, Entrance::Side})
+        for (int Lane : {0, 1})
+        {
+            const auto Spawn = ApproachPoint(Door, Lane, -570);
+            const auto Slot = QueueSlot(Lane, 0, Door);
+            const auto Inside = ApproachPoint(Door, Lane, 100);
+            REQUIRE(Clear(Spawn, Slot) && Clear(Slot, Inside));
+            REQUIRE(!Entered(Spawn, Door) && !Entered(Slot, Door) && Entered(Inside, Door));
+            REQUIRE(Distance(Paths.Next(Inside, Layout.PlayerStart, Clear), Inside) > 1);
+        }
+
     for (const auto& Link : Layout.Edges)
     {
         const Point A = Layout.Nodes.at(static_cast<std::size_t>(Link.From));
@@ -234,6 +246,75 @@ void CheckProfile()
         REQUIRE(std::abs(Profile.Percentile(Rank) - static_cast<double>(Rank)) < 1e-6);
 }
 
+void CheckBothEntrances()
+{
+    Encounter Run;
+    const auto& State = Run.State();
+    const SpawnPlan Plan{Entrance::West, Entrance::Side, Entrance::West, Entrance::Side,
+                         Entrance::West, Entrance::Side};
+    Run.Restart(Plan);
+    for (std::size_t I = 0; I < Plan.size(); ++I)
+    {
+        REQUIRE(State.Walkers[I].Door == Plan[I]);
+        REQUIRE(State.Walkers[I].Lane == static_cast<int>((I / 2) % 2));
+    }
+    const Conditions West{true, true, true, false, Entrance::West};
+    const Conditions Side{true, true, true, false, Entrance::Side};
+    Run.Advance(9'000'000, {}, {Target::Board, Target::Board});
+    REQUIRE(State.Boards[0] == 0 && State.SideBoards == State.Boards && State.SideBoards[1] == 60);
+    REQUIRE(Run.PickUp(0));
+    Run.Advance(1'000'000, Side);
+    REQUIRE(Run.AttackBoard(0) && State.RepairUs == 1'000'000 && State.SideBoards[1] == 60);
+    REQUIRE(Run.AttackBoard(1) && State.RepairUs == 0 && State.SideBoards[1] == 50);
+    Run.Advance(2'000'000, Side);
+    Run.Advance(1'000'000, West);
+    REQUIRE(State.FirstRepairUs == -1 && State.RepairUs == 0 && State.Planks[0] == PlankState::Carried);
+
+    for (auto Door : {Entrance::West, Entrance::Side})
+    {
+        const auto Other = Door == Entrance::West ? Entrance::Side : Entrance::West;
+        const auto Slot = QueueSlot(0, 0, Door);
+        REQUIRE(OccupiesDoor(Slot, Door) && !OccupiesDoor(Slot, Other));
+        REQUIRE(!InRepairRange(Slot, Door));
+        const auto Inside = ApproachPoint(Door, 0, 160);
+        REQUIRE(InRepairRange(Inside, Door) && !InRepairRange(Inside, Other));
+        const Conditions Working{true, true, true, false, Door};
+        const Conditions Blocked{true, true, !OccupiesDoor(Slot, Door), false, Door};
+        Run.Restart({Door, Other});
+        Run.Advance(17'000'000, {}, {Target::Board});
+        REQUIRE(Run.Breached(Door) && !Run.Breached(Other));
+        REQUIRE(!Run.AttackBoard(0) && Run.PickUp(0));
+        Run.Advance(Encounter::RepairDurationUs, Blocked);
+        REQUIRE(State.Planks[0] == PlankState::Carried && State.RepairUs == 0);
+        Run.Advance(Encounter::RepairDurationUs - 1, Working);
+        Run.Advance(1, Blocked);
+        REQUIRE(State.Planks[0] == PlankState::Carried && Run.Breached(Door));
+        const BoardAudioSnapshot BeforeRepair(State);
+        Run.Advance(Encounter::RepairDurationUs, Working);
+        REQUIRE(!Run.Breached(Door) && State.BoardsAt(Door)[0] == 0 && State.BoardsAt(Door)[1] == 60);
+        int RepairCues = 0;
+        BeforeRepair.ForEachChange(State, [&](Entrance Source, std::size_t Board, int Old, int New, bool Breach)
+        {
+            REQUIRE(Source == Door && Board == 1 && Old == 0 && New == 60 && !Breach);
+            ++RepairCues;
+        });
+        REQUIRE(RepairCues == 1);
+        for (int Frame = 0; Frame < 4; ++Frame)
+        {
+            const BoardAudioSnapshot BeforeFrame(State);
+            Run.Advance(16'667);
+            BeforeFrame.ForEachChange(State, [&](auto...) { ++RepairCues; });
+        }
+        REQUIRE(RepairCues == 1);
+        REQUIRE(State.Planks[0] == PlankState::Used && Run.PickUp(1));
+        Run.Advance(Encounter::RepairDurationUs, Working);
+        REQUIRE(State.BoardsAt(Door)[0] == 60 && State.BoardsAt(Other)[0] == 60);
+        REQUIRE(Run.AttackBoard(0) && State.BoardsAt(Door)[0] == 50 && State.BoardsAt(Other)[0] == 60);
+    }
+    Run.Restart();
+    REQUIRE(State.SideBoards[0] == 60 && State.Walkers[1].Door == Entrance::West);
+}
+
 void CheckDoor()
 {
     REQUIRE(!InRepairRange(Cathedral().PlayerStart));
@@ -244,7 +325,7 @@ void CheckDoor()
     REQUIRE(OccupiesDoor(QueueSlot(0, 0)));
     REQUIRE(!OccupiesDoor(QueueSlot(0, 1)));
     REQUIRE(Distance(QueueSlot(0, 0), QueueSlot(1, 0)) > 68);
-    REQUIRE(Distance(QueueSlot(0, 0), QueueSlot(2, 1)) > 68);
+    REQUIRE(Distance(QueueSlot(0, 0), QueueSlot(0, 1)) > 68);
 
     // One centimetre either side of every limit. Heights exclude the limit itself.
     for (double Side : {-1.0, 1.0})
@@ -436,6 +517,7 @@ int main()
     CheckFrameBoundaries();
     CheckProfile();
     CheckDoor();
+    CheckBothEntrances();
     CheckCutoffContacts();
     CheckRoutes();
     CheckHeldDrill(0);

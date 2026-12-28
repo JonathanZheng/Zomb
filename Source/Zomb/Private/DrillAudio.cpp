@@ -69,15 +69,28 @@ USoundWave* AZombGameMode::Wave(Cue Sound) const
     return Waves.IsValidIndex(Index) ? Waves[Index].Get() : nullptr;
 }
 
-void AZombGameMode::PlayCue(Cue Sound, FVector Where, float Volume, float Pitch) const
+void AZombGameMode::PlayCue(Cue Sound, FVector Where, float Volume, float Pitch)
 {
     if (USoundWave* Clip = Wave(Sound))
-        UGameplayStatics::PlaySoundAtLocation(this, Clip, Where, Volume, Pitch, 0, SoundSpace.Get());
+    {
+        OneShots.RemoveAllSwap([](const auto& Shot) { return !Shot.IsValid(); });
+        if (auto* Shot = UGameplayStatics::SpawnSoundAtLocation(this, Clip, Where, FRotator::ZeroRotator,
+            Volume, Pitch, 0, SoundSpace.Get()))
+            OneShots.Add(Shot);
+    }
+}
+
+void AZombGameMode::StopDrillCues()
+{
+    for (const auto& Shot : OneShots)
+        if (auto* Component = Shot.Get())
+            Component->Stop();
+    OneShots.Reset();
 }
 
 void AZombGameMode::SetPowerAudio()
 {
-    if (!bLights)
+    if (!bLights || !bStarted)
     {
         if (PowerAudio)
             PowerAudio->Stop();
@@ -97,19 +110,15 @@ void AZombGameMode::PlayBell()
     PlayCue(Cue::Bell, Zomb::World(Zomb::Cathedral().WestDoor) + FVector(0, 0, 880), 0.9f);
 }
 
-void AZombGameMode::PlayBoardChanges(const std::array<int, 2>& Before, const std::array<int, 2>& After,
-    FVector Door)
+void AZombGameMode::PlayBoardChange(Zomb::Entrance Entrance, std::size_t Index,
+    int OldHealth, int NewHealth, bool bBreach)
 {
-    for (int32 I = 0; I < static_cast<int32>(Before.size()); ++I)
-    {
-        if (Before[I] == After[I])
-            continue;
-        const FVector Board = Door + FVector(0, 0, I == 0 ? 140 : 90);
-        const bool bBreach = After[I] == 0 && After[1 - I] == 0;
-        PlayCue(Cue::Wood, Board, bBreach ? 1.0f : 0.78f, bBreach ? 0.77f : 1.f);
-        if (After[I] < Before[I] && (After[I] == 0 || (Before[I] > 30 && After[I] <= 30)))
-            PlayCue(Cue::Crack, Board, bBreach ? 1.0f : 0.82f, bBreach ? 0.73f : 1.f);
-    }
+    const auto& Plan = Zomb::Cathedral();
+    const FVector Door = Zomb::World(Entrance == Zomb::Entrance::West ? Plan.WestDoor : Plan.SideGate);
+    const FVector Board = Door + FVector(0, 0, Index == 0 ? 132 : 74);
+    PlayCue(Cue::Wood, Board, bBreach ? 1.0f : 0.78f, bBreach ? 0.77f : 1.f);
+    if (NewHealth < OldHealth && (NewHealth == 0 || (OldHealth > 30 && NewHealth <= 30)))
+        PlayCue(Cue::Crack, Board, bBreach ? 1.0f : 0.82f, bBreach ? 0.73f : 1.f);
 }
 
 void AZombGameMode::PlayMovementAudio(const AZombPlayer& Player)
@@ -134,7 +143,7 @@ void AZombGameMode::PlayMovementAudio(const AZombPlayer& Player)
         if (!Track.Moved(Enemy->Feet(), Enemy->GetCharacterMovement()->IsMovingOnGround(), 96))
             continue;
         const int32 Step = Track.Step++;
-        if (Step == 0 && I % 2 == 0)
+        if (Step == 0 && Run.State().Walkers[I].Lane == 0)
             PlayCue(Cue::Approach, Enemy->GetActorLocation(), 0.65f);
         PlayCue(Step % 4 == 2 ? Cue::Scrape : Steps[(Step + I) % UE_ARRAY_COUNT(Steps)],
             Enemy->Feet(), 0.42f, I % 2 == 0 ? 0.82f : 0.94f);

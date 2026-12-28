@@ -13,21 +13,45 @@ double PathLength(Point A, Point B)
 {
     return std::hypot(A.X - B.X, A.Y - B.Y, A.Z - B.Z);
 }
+
+Point Threshold(Entrance Door)
+{
+    return Door == Entrance::West ? Cathedral().WestDoor : Cathedral().SideGate;
 }
 
-Point QueueSlot(int WalkerId, int Ahead)
+Point DoorLocal(Point Feet, Entrance Door)
 {
-    return {-62.0 - 112.0 * Ahead, (WalkerId % 2 == 0) ? -62.0 : 62.0, 0.0};
+    const Point Base = Threshold(Door);
+    return {Door == Entrance::West ? Feet.X - Base.X : Base.X - Feet.X, Feet.Y - Base.Y, Feet.Z - Base.Z};
+}
 }
 
-bool OccupiesDoor(Point Feet)
+Point ApproachPoint(Entrance Door, int Lane, double Depth)
 {
-    return std::abs(Feet.X) <= 115 && std::abs(Feet.Y) <= 184 && std::abs(Feet.Z) < 300;
+    const Point Base = Threshold(Door);
+    return {Base.X + (Door == Entrance::West ? Depth : -Depth), Base.Y + (Lane == 0 ? -62 : 62), Base.Z};
 }
 
-bool InRepairRange(Point Feet)
+Point QueueSlot(int Lane, int Ahead, Entrance Door)
 {
-    return Feet.X >= 0 && Feet.X <= 200 && std::abs(Feet.Y) <= 155 && std::abs(Feet.Z) < 45;
+    return ApproachPoint(Door, Lane, -62.0 - 112.0 * Ahead);
+}
+
+bool Entered(Point Feet, Entrance Door)
+{
+    return DoorLocal(Feet, Door).X >= 45;
+}
+
+bool OccupiesDoor(Point Feet, Entrance Door)
+{
+    const Point P = DoorLocal(Feet, Door);
+    return std::abs(P.X) <= 115 && std::abs(P.Y) <= 184 && std::abs(P.Z) < 300;
+}
+
+bool InRepairRange(Point Feet, Entrance Door)
+{
+    const Point P = DoorLocal(Feet, Door);
+    return P.X >= 0 && P.X <= 200 && std::abs(P.Y) <= 155 && std::abs(P.Z) < 45;
 }
 
 Routes::Routes(const CathedralLayout& InLayout)

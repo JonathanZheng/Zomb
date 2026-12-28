@@ -315,8 +315,7 @@ void AZombCathedral::AddAir()
 
 void AZombCathedral::BuildDoor(FVector Base, bool bWest)
 {
-    // The grille blocks players even after a breach. Only the west opening
-    // admits infected. Visibility tests hit the actual slats and boards.
+    // The grille always blocks players. Only infected pass a breach.
     auto* Barrier = NewObject<UBoxComponent>(this);
     Barrier->SetupAttachment(GetRootComponent());
     Barrier->SetRelativeLocation(Base + FVector(0, 0, 150));
@@ -330,6 +329,8 @@ void AZombCathedral::BuildDoor(FVector Base, bool bWest)
     Barrier->RegisterComponent();
     if (bWest)
         WestBlocker = Barrier;
+    else
+        SideBlocker = Barrier;
 
     const double Outside = bWest ? -1.0 : 1.0;
     // Separate the approaching silhouettes from the back wall in both
@@ -349,7 +350,7 @@ void AZombCathedral::BuildDoor(FVector Base, bool bWest)
         const FVector Size(5, 300, 42);
         if (!bWest)
         {
-            Part(GetRootComponent(), Center, Size, PlankColor, true);
+            SideBoards.Add(Part(GetRootComponent(), Center, Size, PlankColor, true));
             continue;
         }
 
@@ -492,9 +493,18 @@ void AZombCathedral::Sync(const Zomb::EncounterState& State)
     {
         CacheLids[I]->SetVisibility(State.Planks[2 + I * 2] == PlankState::Stored);
         SyncBoard(I, State);
+        const bool bStanding = State.SideBoards[I] > 0;
+        if (SideBoards[I]->IsVisible() != bStanding)
+        {
+            SideBoards[I]->SetVisibility(bStanding);
+            SideBoards[I]->SetCollisionEnabled(bStanding ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
+        }
     }
     if (LastBoards[1] != State.Boards[1])
         WestBlocker->SetCollisionResponseToChannel(ECC_GameTraceChannel1,
             State.Boards[1] > 0 ? ECR_Block : ECR_Ignore);
+    const auto Response = State.SideBoards[1] > 0 ? ECR_Block : ECR_Ignore;
+    if (SideBlocker->GetCollisionResponseToChannel(ECC_GameTraceChannel1) != Response)
+        SideBlocker->SetCollisionResponseToChannel(ECC_GameTraceChannel1, Response);
     LastBoards = State.Boards;
 }

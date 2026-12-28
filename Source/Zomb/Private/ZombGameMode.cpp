@@ -1,5 +1,7 @@
 #include "ZombGameMode.h"
 
+#include "BoardAudio.h"
+
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "GameFramework/Controller.h"
@@ -72,9 +74,20 @@ bool AZombGameMode::BellCaption() const
 
 void AZombGameMode::StartDrill()
 {
+    Zomb::SpawnPlan Plan{};
+    if (FParse::Param(FCommandLine::Get(), TEXT("ZombBothEntrances")))
+        for (std::size_t I = 1; I < Plan.size(); I += 2)
+            Plan[I] = Zomb::Entrance::Side;
+    StartAssault(Plan);
+}
+
+void AZombGameMode::StartAssault(const Zomb::SpawnPlan& Plan)
+{
     if (bStarted || !Defender())
         return;
 
+    Run.Restart(Plan);
+    LastLungeUs.fill(-1);
     bStarted = true;
     if (!SoundSpace)
         LoadDrillAudio();
@@ -94,6 +107,7 @@ void AZombGameMode::RestartDrill()
         Enemy = nullptr;
     }
     Run.Restart();
+    StopDrillCues();
     Profile = {};
     bStarted = false;
     bLights = true;
@@ -168,8 +182,10 @@ void AZombGameMode::SyncActors()
             // through the wall to an open space inside the cathedral.
             FActorSpawnParameters Params;
             Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding;
-            const FVector Spawn(-570, Zomb::QueueSlot(I, 0).Y, 91);
-            Enemy = GetWorld()->SpawnActor<AZombWalker>(Spawn, FRotator::ZeroRotator, Params);
+            const auto& Walker = Run.State().Walkers[I];
+            const FVector Spawn = Zomb::World(Zomb::ApproachPoint(Walker.Door, Walker.Lane, -570)) + FVector(0, 0, 91);
+            const FRotator Facing = Walker.Door == Zomb::Entrance::West ? FRotator::ZeroRotator : FaceWest;
+            Enemy = GetWorld()->SpawnActor<AZombWalker>(Spawn, Facing, Params);
             if (Enemy)
                 Enemy->Assemble(*Cathedral, I);
         }
@@ -189,7 +205,9 @@ void AZombGameMode::Tick(float DeltaSeconds)
     const auto Before = State.ElapsedUs;
     const auto FirstRepair = State.FirstRepairUs;
     const bool bWasOpen = Run.Breached();
-    const auto Boards = State.Boards;
+    const bool bSideWasOpen = Run.Breached(Zomb::Entrance::Side);
+    const auto Door = State.RepairDoor;
+    const auto Boards = State.BoardsAt(Door);
     const int32 Health = State.Health;
 
     if (bSwingPending && Before - SwingStartUs >= AxeContactUs)
@@ -200,26 +218,33 @@ void AZombGameMode::Tick(float DeltaSeconds)
 
     static const Zomb::Routes Paths(Zomb::Cathedral());
     Zomb::Encounter::Targets Contacts{};
-    int32 Waiting[2] = {};
+    int32 Waiting[2][2] = {};
     for (int32 I = 0; I < Walkers.Num(); ++I)
     {
         if (auto* Enemy = Walkers[I].Get())
         {
-            Contacts[I] = Enemy->Pursue(Run, Paths, Player->Feet(), Waiting[I % 2]);
+            const auto& Walker = State.Walkers[I];
+            auto& Ahead = Waiting[static_cast<int32>(Walker.Door)][Walker.Lane];
+            Contacts[I] = Enemy->Pursue(Run, Paths, Player->Feet(), Ahead);
             if (Enemy->IsOutside())
-                ++Waiting[I % 2];
+                ++Ahead;
         }
     }
 
-    const bool bNear = Zomb::InRepairRange(Zomb::Position(Player->Feet()));
-    const bool bClear = DoorClear();
+    const bool bNear = Zomb::InRepairRange(Zomb::Position(Player->Feet()), Door);
+    const bool bClear = DoorClear(Door);
     if (!bNear || !bClear)
         bRepairHeld = false;
 
     const auto BeforeContacts = State.Walkers;
+    const Zomb::BoardAudioSnapshot BeforeBoards(State);
     Run.Advance(Clock.Tick(DeltaSeconds, FApp::GetDeltaTime()),
-        {bRepairHeld, bNear, bClear, Player->Sprinting()}, Contacts);
-    PlayBoardChanges(Boards, State.Boards, Zomb::World(Zomb::Cathedral().WestDoor));
+        {bRepairHeld, bNear, bClear, Player->Sprinting(), Door}, Contacts);
+    BeforeBoards.ForEachChange(State, [this](Zomb::Entrance Entrance, std::size_t Index,
+        int OldHealth, int NewHealth, bool bBreach)
+    {
+        PlayBoardChange(Entrance, Index, OldHealth, NewHealth, bBreach);
+    });
     bool bNewPair = false;
     for (int32 I = 0; I < Walkers.Num(); ++I)
     {
@@ -228,15 +253,19 @@ void AZombGameMode::Tick(float DeltaSeconds)
         bNewPair |= !Old.Spawned && Now.Spawned;
         if (!Walkers[I])
             continue;
-        if (Now.Tell.Aim != Zomb::Target::None && Now.Tell.DueUs != Old.Tell.DueUs)
+        if (Now.Tell.Aim != Zomb::Target::None && Now.Tell.DueUs != Old.Tell.DueUs &&
+            (LastLungeUs[I] < 0 || State.ElapsedUs - LastLungeUs[I] >= Zomb::Encounter::WalkerCooldownUs))
+        {
+            LastLungeUs[I] = State.ElapsedUs;
             PlayCue(Zomb::Cue::Lunge, Walkers[I]->GetActorLocation(), 0.72f);
+        }
         if (Now.LastAttackUs != Old.LastAttackUs && Contacts[I] == Zomb::Target::Player)
             PlayCue(Zomb::Cue::Impact, Player->AimOrigin(), 0.9f, 0.83f);
     }
     if (bNewPair)
         PlayBell();
     // A press lost to damage or obstruction must be repeated.
-    if (State.CarriedPlank < 0 || State.Health != Health || State.Boards != Boards)
+    if (State.CarriedPlank < 0 || State.Health != Health || State.BoardsAt(Door) != Boards)
         bRepairHeld = false;
     SyncActors();
     PlayMovementAudio(*Player);
@@ -245,6 +274,8 @@ void AZombGameMode::Tick(float DeltaSeconds)
         RecordPose(TEXT("lull"));
     if (!bWasOpen && Run.Breached())
         RecordPose(TEXT("west breach"));
+    if (!bSideWasOpen && Run.Breached(Zomb::Entrance::Side))
+        RecordPose(TEXT("side breach"));
     if (State.FirstRepairUs != FirstRepair)
         RecordPose(TEXT("board fitted"));
     if (bProfile)

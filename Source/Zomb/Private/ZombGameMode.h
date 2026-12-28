@@ -39,6 +39,7 @@ public:
     FString Prompt() const;
 
     void StartDrill();
+    void StartAssault(const Zomb::SpawnPlan& Plan);
     void RestartDrill();
     void PauseDrill();
     void ToggleLights();
@@ -58,21 +59,23 @@ private:
     {
         Action Kind = Action::None;
         int32 Id = -1;
+        Zomb::Entrance Door = Zomb::Entrance::West;
     };
 
     AZombPlayer* Defender() const;
     Focus FindUse() const;
-    bool DoorClear() const;
+    bool DoorClear(Zomb::Entrance Door) const;
     void SyncActors();
     void ResolveAttack(bool bAxe);
     void RecordPose(const TCHAR* Event) const;
     void SampleProfile(int64 Before);
     void LoadDrillAudio();
     USoundWave* Wave(Zomb::Cue Sound) const;
-    void PlayCue(Zomb::Cue Sound, FVector Where, float Volume = 1.f, float Pitch = 1.f) const;
+    void PlayCue(Zomb::Cue Sound, FVector Where, float Volume = 1.f, float Pitch = 1.f);
+    void StopDrillCues();
     void SetPowerAudio();
     void PlayBell();
-    void PlayBoardChanges(const std::array<int, 2>& Before, const std::array<int, 2>& After, FVector Door);
+    void PlayBoardChange(Zomb::Entrance Entrance, std::size_t Index, int OldHealth, int NewHealth, bool bBreach);
     void PlayMovementAudio(const AZombPlayer& Player);
 
     UPROPERTY()
@@ -87,10 +90,12 @@ private:
     TObjectPtr<USoundAttenuation> SoundSpace;
     UPROPERTY()
     TObjectPtr<UAudioComponent> PowerAudio;
+    TArray<TWeakObjectPtr<UAudioComponent>> OneShots;
 
     Zomb::Encounter Run;
     Zomb::Footfalls PlayerSteps;
     std::array<Zomb::Footfalls, Zomb::WalkerCount> EnemySteps;
+    std::array<int64, Zomb::WalkerCount> LastLungeUs{};
     Zomb::DrillProfile Profile;
     Zomb::DrillClock Clock;
     int64 SwingStartUs = -1;

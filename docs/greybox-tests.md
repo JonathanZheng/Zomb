@@ -24,9 +24,20 @@ Apple M3, 16 GB unified memory, macOS 26.5.1, Xcode 26.6 (17F113), macOS SDK 26.
 
 Run the [launch commands](../README.md#launch-on-mac) on a configured Mac. `Zomb.Greybox.World` requires the fresh game client and checks the player start, floor, static route sweeps, ten breach and rebuild cycles per entrance with walker capsule sweeps, the exterior pair, a pistol shot and reset. `Zomb.Greybox.Entrances` puts a walker at each entrance, checks an occupied side repair, waits for both walkers to reach the nave and refits the side gate. It moves the defender between test positions. `Zomb.Greybox.Play` plays the west breach through to the first repair with simulated input. It does not cover the stairs, the pistol against moving limbs, restarting mid-swing or focus loss. NullRHI cannot validate pixels.
 
-The runtime uses a fixed interior graph for this generated level. Each entrance has two exterior queues that feed separate attack positions. A missing last board opens the infected collision channel and releases pursuers while the player barrier stays closed. The first replacement reverses that transition at a clear threshold. Interior walkers use character movement and recheck static clearance to the moving endpoints. A baked navigation mesh and larger enemy classes remain work for a later traversal gate.
+The runtime uses a fixed interior graph for this generated level. Each entrance has two exterior queues that feed separate attack positions. A missing last board opens the infected collision channel and releases pursuers while the player barrier stays closed. The first replacement reverses that transition at a clear threshold. All three sizes use character movement. The route sweep uses the attacker’s radius. A brute with no route retries with the player’s clearance to reach a defender against a wall.
 
-The normal drill sends all six walkers west. For a split assault, launch the game with `-ZombBothEntrances`. One walker from each pair takes the side gate. The drill HUD still tracks west. The spawn plan assigns an entrance to each attacker ID, independently of its release time.
+The normal drill sends all six walkers west. For a split assault, launch the game with `-ZombBothEntrances`. One walker from each pair takes the side gate. The drill HUD still tracks west. Each spawn plan entry selects an entrance and enemy kind. Distance to the entrance determines queue order within each lane.
+
+**Mixed drill**
+
+![Runner crouching, walker reaching and brute raising both arms in a staged pose check](enemies/tells.png)
+
+Add `-ZombMixed` to replace the opening pair with a runner and a brute. Combine it with `-ZombBothEntrances` to send the brute to the side gate. Leave sound enabled to hear the gasp.
+
+* The runner crouches and gasps for 0.6 s before charging straight ahead for up to 0.55 s. Step sideways during the crouch or interrupt it with a shot.
+* The brute raises both arms for 0.9 s. Leave the 90 degree arc or move beyond 1.3 m before the slam. A nonlethal hit leaves the swing intact.
+
+`Zomb.Greybox.Mixed` checks a mixed breach and player attacks. `Zomb.Greybox.Traffic` sends a runner and a walker past each other in both directions, then two brutes, on both stairs. The test checks separation throughout and gives each pair 25 s to reach the opposite floor.
 
 1. Verify mouse look, 90° horizontal field of view, collision and player containment at both openings. Check that weapons hit the visible target and cannot shoot through an intervening board, wall or rail. Test an axe swing just inside and outside reach.
 2. Follow the [drill route](../README.md#controls), then reverse it. Include opposing traffic, a retreat while the entrance is still defended, a pursuit to the other floor and a return to the dropped plank. Check each stair landing and traverse both ground lanes. Restart during a reload, while carrying and after death.

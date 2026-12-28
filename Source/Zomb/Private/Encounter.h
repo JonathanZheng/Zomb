@@ -14,14 +14,41 @@ enum class Cache { Breaker, Vestry };
 enum class Hit { Miss, Body, Head };
 enum class PlankState { Stored, Staged, Carried, Dropped, Reserved, Used };
 enum class Entrance { West, Side };
-enum class Target { None, Board, Player };
+enum class Target { None, Board, Player, DashRange };
 inline constexpr std::size_t WalkerCount = 6;
-using SpawnPlan = std::array<Entrance, WalkerCount>; // One entrance per ID. Default is all west.
+enum class EnemyKind { Walker, Runner, Brute };
+
+struct Spawn
+{
+    Entrance Door;
+    EnemyKind Kind;
+    constexpr Spawn(Entrance At = Entrance::West, EnemyKind Type = EnemyKind::Walker)
+        : Door(At), Kind(Type) {}
+};
+using SpawnPlan = std::array<Spawn, WalkerCount>;
+
+struct EnemyStats
+{
+    int Health, PlayerDamage, BoardDamage;
+    float Radius, HalfHeight, Speed;
+    std::int64_t TellUs;
+};
+
+constexpr EnemyStats Stats(EnemyKind Kind)
+{
+    switch (Kind)
+    {
+    case EnemyKind::Runner: return {50, 15, 5, 29, 82, 225, 600'000};
+    case EnemyKind::Brute: return {200, 30, 60, 44, 99, 110, 900'000};
+    default: return {50, 10, 10, 34, 88, 138, 500'000};
+    }
+}
 
 struct Windup
 {
     Target Aim = Target::None;
     std::int64_t DueUs = 0;
+    bool Dashing = false;
 };
 
 struct Conditions
@@ -37,6 +64,7 @@ struct Conditions
 // All timestamps are absolute microseconds from the start of the drill.
 struct Walker
 {
+    EnemyKind Kind = EnemyKind::Walker;
     Entrance Door = Entrance::West;
     int Lane = 0; // Alternate the two attack slots independently at each entrance.
     int Health = 0;
@@ -86,7 +114,8 @@ public:
     static constexpr std::int64_t AxeCooldownUs = 800'000;
     static constexpr std::int64_t ReloadDurationUs = 1'500'000;
     static constexpr std::int64_t WalkerCooldownUs = 1'000'000;
-    static constexpr std::int64_t WindupUs = 500'000;
+    static constexpr std::int64_t WindupUs = Stats(EnemyKind::Walker).TellUs;
+    static constexpr std::int64_t DashUs = 550'000;
     using Targets = std::array<Target, WalkerCount>;
 
     Encounter();
@@ -130,7 +159,7 @@ private:
 
     void AdvanceClock(std::int64_t DeltaUs, bool Sprinting);
     std::int64_t NextContactEvent(const Targets& InReach, std::int64_t EndUs);
-    void ResolveContacts();
+    void ResolveContacts(const Targets& InReach);
     void RecordAttack(int WalkerId, bool LowStrike);
     void CompleteRepair();
     bool LiveWalker(int WalkerId) const;

@@ -187,6 +187,62 @@ void CheckRoutes()
     std::printf("Pursuit: %zu fixed-goal walks replanned every 22 cm\n", Layout.Nodes.size() * 4);
 }
 
+void CheckSpecials()
+{
+    Encounter Run;
+    const auto& State = Run.State();
+    const auto& Runner = State.Walkers[0];
+    const auto& Brute = State.Walkers[1];
+    for (auto Door : {Entrance::West, Entrance::Side})
+    {
+        const Spawn Fast(Door, EnemyKind::Runner), Heavy(Door, EnemyKind::Brute);
+        Run.Restart({Fast, Heavy, Door, Door, Fast});
+        REQUIRE(Runner.Health == 50 && Brute.Health == 200);
+        REQUIRE(Run.AttackBoard(0) && State.BoardsAt(Door)[0] == 55);
+        REQUIRE(Run.AttackBoard(1) && State.BoardsAt(Door)[0] == 0 && State.BoardsAt(Door)[1] == 60);
+        Run.Advance(Encounter::WalkerCooldownUs);
+        REQUIRE(Run.AttackBoard(0) && Run.AttackBoard(1) && Run.Breached(Door));
+        Run.Advance(60'000'000);
+        QueuePositions Outside{};
+        Outside[2] = QueueSlot(0, 1, Door);
+        Outside[4] = QueueSlot(0, 0, Door); // Higher ID arrived first.
+        Outside[3] = QueueSlot(1, 0, Door);
+        REQUIRE(QueueAhead(State, Outside, 2) == 1 && QueueAhead(State, Outside, 4) == 0);
+        Outside[4].reset();
+        REQUIRE(QueueAhead(State, Outside, 2) == 0);
+        Run.Restart({Fast, Heavy});
+        Run.Advance(599'999, {}, {Target::DashRange, Target::Player});
+        REQUIRE(Runner.Tell.Aim == Target::Player && !Runner.Tell.Dashing && State.Health == 100);
+        REQUIRE(Run.FirePistol(1, Hit::Body) && Brute.Health == 175 && Brute.Tell.Aim == Target::Player);
+        Run.Advance(1, {}, {Target::DashRange, Target::Player});
+        REQUIRE(Runner.Tell.Dashing && State.Health == 100);
+        Run.Advance(300'000, {}, {Target::Player, Target::Player});
+        REQUIRE(State.Health == 55 && !Runner.Tell.Dashing && Brute.LastAttackUs == 900'000);
+        Run.Advance(500'000, {}, {Target::Player, Target::Player});
+        REQUIRE(State.Health == 55);
+        Run.Restart({Fast, Heavy});
+        Run.Advance(1, {}, {Target::DashRange, Target::Player});
+        Run.Advance(1'149'999); // Sidestep both attacks.
+        REQUIRE(State.Health == 100 && !Run.CanWalkerAttack(0) && !Run.CanWalkerAttack(1));
+        Run.Restart({Fast, Heavy});
+        Run.Advance(700'000, {}, {Target::DashRange});
+        REQUIRE(Runner.Tell.Dashing && Run.FirePistol(0, Hit::Body));
+        REQUIRE(!Runner.Tell.Dashing && Runner.Tell.Aim == Target::None);
+        Run.Advance(200'000, {}, {Target::Player});
+        REQUIRE(State.Health == 100 && Run.CanWalkerAttack(0));
+        Run.Advance(50'000);
+        REQUIRE(Run.Equip(Weapon::Axe) && Run.SwingAxe(1) && Brute.Health == 150);
+        REQUIRE(Brute.StaggerUntilUs == 0);
+    }
+    REQUIRE(InStrikeArc(EnemyKind::Brute, {}, {1, 0, 0}, {110, 50, 0}));
+    REQUIRE(!InStrikeArc(EnemyKind::Brute, {}, {1, 0, 0}, {30, 80, 0}));
+    REQUIRE(!InStrikeArc(EnemyKind::Runner, {}, {1, 0, 0}, {-20, 0, 0}));
+    REQUIRE(!InStrikeArc(EnemyKind::Runner, {}, {1, 0, 0}, {60, 60, 0}));
+    Run.Restart();
+    REQUIRE(Runner.Kind == EnemyKind::Walker && Brute.Health == 50);
+    std::puts("Specials: queue order, overkill, dash, slam, dodge, stagger and restart passed");
+}
+
 void CheckFrameBoundaries()
 {
     for (int Fps : {24, 30, 60, 90, 120, 144, 240})
@@ -254,7 +310,7 @@ void CheckBothEntrances()
     Run.Restart(Plan);
     for (std::size_t I = 0; I < Plan.size(); ++I)
     {
-        REQUIRE(State.Walkers[I].Door == Plan[I]);
+        REQUIRE(State.Walkers[I].Door == Plan[I].Door);
         REQUIRE(State.Walkers[I].Lane == static_cast<int>((I / 2) % 2));
     }
     const Conditions West{true, true, true, false, Entrance::West};
@@ -503,6 +559,7 @@ int main()
     CheckDoor();
     CheckBothEntrances();
     CheckCutoffContacts();
+    CheckSpecials();
     CheckRoutes();
     CheckHeldDrill(0);
     CheckHeldDrill(5);

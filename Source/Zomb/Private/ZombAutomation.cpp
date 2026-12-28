@@ -308,6 +308,18 @@ bool FZombWorldSmoke::RunTest(const FString& Parameters)
             AZombWalker::ClearPath(*World, A, B) && AZombWalker::ClearPath(*World, B, A));
     }
 
+    // Stand at player clearance from the nave wall. The brute must still
+    // approach even though its own capsule cannot occupy the goal.
+    auto* Heavy = World->SpawnActor<AZombWalker>(FVector(900, -100, 102), FRotator::ZeroRotator);
+    if (!TestNotNull(TEXT("Brute in nave"), Heavy))
+        return false;
+    Heavy->Assemble(*Mode->Scene(), 0, Zomb::EnemyKind::Brute);
+    Zomb::Encounter WallRun;
+    WallRun.Restart({Zomb::Spawn(Zomb::Entrance::West, Zomb::EnemyKind::Brute)});
+    Heavy->Pursue(WallRun, Zomb::Routes(Plan), {900, -445, 0}, 0);
+    TestTrue(TEXT("Pursue player against wall"), Heavy->ConsumeMovementInputVector().Y < 0);
+    Heavy->Destroy();
+
     TArray<UPointLightComponent*> Lamps;
     Mode->Scene()->GetComponents(Lamps);
     const auto CheckLights = [&](bool bPowered)
@@ -506,6 +518,150 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZombEntrancesSmoke, "Zomb.Greybox.Entrances",
 bool FZombEntrancesSmoke::RunTest(const FString& Parameters)
 {
     AddCommand(new FZombBothEntrances(this));
+    return true;
+}
+
+class FZombMixedBreach final : public IAutomationLatentCommand
+{
+public:
+    explicit FZombMixedBreach(FAutomationTestBase& InTest) : Test(InTest) {}
+
+    bool Update() override
+    {
+        auto* World = GameWorld();
+        auto* Mode = World ? World->GetAuthGameMode<AZombGameMode>() : nullptr;
+        if (!Test.TestNotNull(TEXT("Game mode"), Mode))
+            return true;
+        if (Mode->Preparing())
+            Mode->StartAssault({Zomb::Spawn(Zomb::Entrance::West, Zomb::EnemyKind::Runner),
+                Zomb::Spawn(Zomb::Entrance::West, Zomb::EnemyKind::Brute)});
+        const auto& State = Mode->Drill().State();
+        const auto& Runner = State.Walkers[0];
+        const auto& Brute = State.Walkers[1];
+        bCrouch |= Runner.Tell.Aim == Zomb::Target::Player && !Runner.Tell.Dashing;
+        bDash |= Runner.Tell.Dashing;
+        bLift |= Brute.Tell.Aim == Zomb::Target::Player;
+        if (State.Health > 55 && GetCurrentRunTime() < 25)
+            return false;
+        Test.TestTrue(TEXT("Mixed pair breached"), Mode->Drill().Breached());
+        Test.TestTrue(TEXT("Runner crouched and charged"), bCrouch && bDash);
+        Test.TestTrue(TEXT("Brute began a player slam"), bLift);
+        Test.TestTrue(TEXT("Both attackers connected"), State.Health == 55);
+        Mode->RestartDrill();
+        return true;
+    }
+
+private:
+    FAutomationTestBase& Test;
+    bool bCrouch = false, bDash = false, bLift = false;
+};
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZombMixedSmoke, "Zomb.Greybox.Mixed",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FZombMixedSmoke::RunTest(const FString& Parameters)
+{
+    AddCommand(new FZombMixedBreach(*this));
+    return true;
+}
+
+// Run one opposing pair per tower on real character movement frames.
+// The drill stays idle so each attacker can have a different goal.
+class FZombStairTraffic final : public IAutomationLatentCommand
+{
+public:
+    explicit FZombStairTraffic(FAutomationTestBase& InTest) : Test(InTest) {}
+
+    bool Update() override
+    {
+        using namespace Zomb;
+        auto* WorldPtr = GameWorld();
+        auto* Mode = WorldPtr ? WorldPtr->GetAuthGameMode<AZombGameMode>() : nullptr;
+        if (!Test.TestNotNull(TEXT("Game mode"), Mode))
+            return true;
+        static const Routes Paths(Cathedral());
+        const Entrance Doors[] = {Entrance::West, Entrance::Side};
+        constexpr EnemyKind Types[] = {EnemyKind::Runner, EnemyKind::Walker, EnemyKind::Brute};
+        const EnemyKind Up = Types[Round], Down = Types[Round == 2 ? 2 : 1 - Round];
+        if (!Actors[0].IsValid())
+        {
+            Start = WorldPtr->GetTimeSeconds();
+            for (int32 Tower = 0; Tower < 2; ++Tower)
+            {
+                Runs[Tower].Restart({Spawn(Doors[Tower], Up), Spawn(Doors[Tower], Down)});
+                for (int32 I = 0; I < 2; ++I)
+                {
+                    const int32 Index = Tower * 2 + I;
+                    const auto Kind = I ? Down : Up;
+                    const double X = Tower ? 2175 : 225;
+                    const FVector Feet(X, I ? 660 : 380, I ? 500 : 0);
+                    Goals[Index] = {X, I ? 380.0 : 660.0, I ? 0.0 : 500.0};
+                    auto* Actor = WorldPtr->SpawnActor<AZombWalker>(
+                        Feet + FVector(0, 0, 104), FRotator::ZeroRotator);
+                    if (!Test.TestNotNull(TEXT("Stair attacker"), Actor))
+                        return Finish();
+                    Actor->Assemble(*Mode->Scene(), I, Kind);
+                    Actors[Index] = Actor;
+                }
+            }
+        }
+        bool bDone = true;
+        for (int32 Tower = 0; Tower < 2; ++Tower)
+        {
+            Encounter::Targets Contacts{};
+            const int32 Base = Tower * 2;
+            const double Gap = FVector::Dist2D(Actors[Base]->Feet(), Actors[Base + 1]->Feet());
+            if (Gap + 1 < Stats(Up).Radius + Stats(Down).Radius)
+            {
+                Test.AddError(TEXT("Opposing capsules overlap"));
+                return Finish();
+            }
+            for (int32 I = 0; I < 2; ++I)
+            {
+                const int32 Index = Base + I;
+                auto* Actor = Actors[Index].Get();
+                Contacts[I] = Actor->Pursue(Runs[Tower], Paths, Goals[Index], 0);
+                if (Contacts[I] == Target::Player)
+                    continue;
+                if (WorldPtr->GetTimeSeconds() - Start > 25)
+                {
+                    Test.AddError(FString::Printf(TEXT("Stalled round %d actor %d at %s, other %s"), Round,
+                        Index, *Actor->Feet().ToString(), *Actors[Base + 1 - I]->Feet().ToString()));
+                    return Finish();
+                }
+                bDone = false;
+            }
+            Runs[Tower].Advance(FMath::RoundToInt64(WorldPtr->GetDeltaSeconds() * 1e6), {}, Contacts);
+        }
+        if (!bDone)
+            return false;
+        Finish();
+        return ++Round == 3;
+    }
+
+private:
+    bool Finish()
+    {
+        for (auto& Actor : Actors)
+            if (Actor.IsValid())
+                Actor->Destroy();
+        return true;
+    }
+
+    FAutomationTestBase& Test;
+    int32 Round = 0;
+    double Start = 0;
+    Zomb::Encounter Runs[2];
+    TWeakObjectPtr<AZombWalker> Actors[4];
+    FVector Goals[4];
+};
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZombTrafficSmoke, "Zomb.Greybox.Traffic",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FZombTrafficSmoke::RunTest(const FString& Parameters)
+{
+    AddCommand(new FZombStairTraffic(*this));
     return true;
 }
 

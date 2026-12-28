@@ -5,18 +5,22 @@
 
 #include <cstddef>
 #include <functional>
+#include <optional>
 
 namespace Zomb
 {
 // Ignore small stair lips below the character's 40 cm step budget.
-inline constexpr double ProbeLift = 106;
-inline constexpr double ProbeRadius = 33;
-inline constexpr double ProbeHalfHeight = 71;
+inline constexpr double ProbeRadius = Stats(EnemyKind::Brute).Radius - 1;
+inline constexpr double ProbeHalfHeight = Stats(EnemyKind::Brute).HalfHeight - 17;
+inline constexpr double ProbeLift = ProbeHalfHeight + 35;
 
 // Depth is positive inside the nave. Each entrance has two independent queues.
 // The first member attacks until the boards fall, then heads through the grille.
 Point ApproachPoint(Entrance Door, int Lane, double Depth);
 Point QueueSlot(int Lane, int Ahead, Entrance Door = Entrance::West);
+using QueuePositions = std::array<std::optional<Point>, WalkerCount>;
+int QueueAhead(const EncounterState& State, const QueuePositions& Outside, std::size_t Id);
+bool InStrikeArc(EnemyKind Kind, Point From, Point Forward, Point Player);
 bool Entered(Point Feet, Entrance Door);
 bool OccupiesDoor(Point Feet, Entrance Door = Entrance::West);
 bool InRepairRange(Point Feet, Entrance Door = Entrance::West);

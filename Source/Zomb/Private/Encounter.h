@@ -74,7 +74,7 @@ inline constexpr std::size_t PelletCount = 8;
 using Pellets = std::array<int, PelletCount>; // The walker each pellet hits, or -1.
 
 // Half the angle of the cone that pellets leave in from the hip.
-inline constexpr double ShotgunSpreadDegrees = 5.0;
+inline constexpr double ShotgunSpreadDegrees = 3.5;
 
 struct PelletOffset
 {

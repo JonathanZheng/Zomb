@@ -517,7 +517,7 @@ private:
         double Distance;
         int32 Least, Most; // A pistol shot does 25, or 50 to the head.
     };
-    static constexpr FRange Ranges[] = {{90, 120, 120}, {250, 105, 120}, {600, 30, 90}, {1200, 15, 45}};
+    static constexpr FRange Ranges[] = {{90, 120, 120}, {250, 105, 120}, {600, 105, 120}, {1200, 30, 90}, {1800, 15, 60}};
     FAutomationTestBase& Test;
     int32 Shot = 0;
     int32 Step = 0;

@@ -35,11 +35,9 @@ void AZombGameMode::Reload()
         PlayCue(Zomb::Cue::Reload, Player->Muzzle(), 0.75f);
 }
 
-float AZombGameMode::SwingPhase() const
+double AZombGameMode::SwingSeconds() const
 {
-    if (SwingStartUs < 0)
-        return 0;
-    return FMath::Clamp(static_cast<float>(Run.State().ElapsedUs - SwingStartUs) / 350000.f, 0.f, 1.f);
+    return SwingStartUs < 0 ? 0. : (Run.State().ElapsedUs - SwingStartUs) / 1000000.;
 }
 
 void AZombGameMode::Attack()
@@ -53,6 +51,7 @@ void AZombGameMode::Attack()
         FireShotgun();
     else if (State.CarriedPlank < 0 && State.NextAttackUs <= State.ElapsedUs && Run.Stamina() >= 25)
     {
+        bAxeHit = false;
         SwingStartUs = State.ElapsedUs;
         bSwingPending = true;
         if (const auto* Player = Defender())
@@ -153,7 +152,9 @@ void AZombGameMode::ResolveAttack(bool bAxe)
         Enemy->IsHead(Contact.GetComponent()) ? Zomb::Hit::Head : Zomb::Hit::Body;
     if (bAxe ? Run.SwingAxe(Id) : Run.FirePistol(Id, Hit))
     {
-        if (!bAxe)
+        if (bAxe)
+            bAxeHit = Contact.bBlockingHit;
+        else
             PlayCue(Zomb::Cue::Shot, Player->Muzzle(), 0.88f);
         if (Enemy)
         {

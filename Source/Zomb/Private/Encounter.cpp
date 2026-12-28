@@ -210,6 +210,64 @@ void Encounter::ResolveContacts(const Targets& InReach)
     }
 }
 
+void Encounter::TripPower()
+{
+    if (Run.Result == Outcome::Running)
+        Run.Mains = Power::Tripped;
+}
+
+void Encounter::ToggleDiagnostic()
+{
+    if (Run.Result == Outcome::Running && Run.Mains != Power::Tripped)
+        Run.Mains = Run.Mains == Power::On ? Power::DiagnosticOff : Power::On;
+}
+
+void Encounter::HoldBreaker()
+{
+    if (Run.Result == Outcome::Running && Run.Mains == Power::Tripped && Run.BreakerStartUs < 0)
+        Run.BreakerStartUs = Run.ElapsedUs;
+}
+
+bool Encounter::PlaceTrap(std::size_t Landing, Trap Kind)
+{
+    if (Run.Result != Outcome::Running || Run.Kits == 0 || Landing >= Run.Traps.size()
+        || Run.Traps[Landing] != Trap::None || (Kind != Trap::Snare && Kind != Trap::Plate))
+        return false;
+    Run.Traps[Landing] = Kind;
+    --Run.Kits;
+    return true;
+}
+
+Trap Encounter::Trigger(std::size_t Landing, const Occupants& Present)
+{
+    if (Run.Result != Outcome::Running || Landing >= Run.Traps.size())
+        return Trap::None;
+    const Trap Kind = Run.Traps[Landing];
+    if (Kind == Trap::None || (Kind == Trap::Plate && Run.Mains != Power::On))
+        return Trap::None;
+
+    // Sample the whole group before spending the charge. An empty plate stays armed.
+    bool Fired = false;
+    for (std::size_t Id = 0; Id < Present.size(); ++Id)
+    {
+        auto& Enemy = Run.Walkers[Id];
+        if (!Present[Id] || Enemy.Health <= 0)
+            continue;
+        Fired = true;
+        if (Kind == Trap::Plate)
+            HitWalker(static_cast<int>(Id), 100);
+        else
+        {
+            Enemy.Tell = {};
+            Enemy.StaggerUntilUs = Run.ElapsedUs + 4'000'000;
+        }
+    }
+    if (!Fired)
+        return Trap::None;
+    Run.Traps[Landing] = Trap::None;
+    return Kind;
+}
+
 void Encounter::CompleteRepair()
 {
     Run.BoardsAt(Run.RepairDoor)[Breached(Run.RepairDoor) ? 1 : 0] = 60;
@@ -243,6 +301,8 @@ void Encounter::Advance(std::int64_t DeltaUs, Conditions Input, const Targets& I
     while (Run.ElapsedUs < EndUs && Run.Result == Outcome::Running)
     {
         auto NextUs = NextContactEvent(InReach, EndUs);
+        if (Run.BreakerStartUs >= 0)
+            NextUs = (std::min)(NextUs, Run.BreakerStartUs + BreakerDurationUs);
         if (RepairReserved())
         {
             NextUs = (std::min)(NextUs, Run.ElapsedUs + RepairDurationUs - Run.RepairUs);
@@ -250,6 +310,11 @@ void Encounter::Advance(std::int64_t DeltaUs, Conditions Input, const Targets& I
         }
         AdvanceClock(NextUs - Run.ElapsedUs, Input.Sprinting);
         ResolveContacts(InReach);
+        if (Run.BreakerStartUs >= 0 && Run.ElapsedUs - Run.BreakerStartUs == BreakerDurationUs)
+        {
+            Run.Mains = Power::On;
+            ReleaseBreaker();
+        }
         if (RepairReserved() && Run.RepairUs == RepairDurationUs)
             CompleteRepair();
     }
@@ -277,6 +342,7 @@ void Encounter::Advance(std::int64_t DeltaUs, Conditions Input, const Targets& I
     if (Run.Result == Outcome::Running && Run.ElapsedUs == DawnUs)
     {
         CancelRepair();
+        ReleaseBreaker();
         Run.Result = Outcome::Dawn;
     }
 }
@@ -331,7 +397,7 @@ void Encounter::HitWalker(int WalkerId, int Damage)
     Enemy.LastHitUs = Run.ElapsedUs;
     Enemy.Health = (std::max)(0, Enemy.Health - Damage);
     if (Enemy.Kind != EnemyKind::Brute)
-        Enemy.StaggerUntilUs = Run.ElapsedUs + 200'000;
+        Enemy.StaggerUntilUs = (std::max)(Enemy.StaggerUntilUs, Run.ElapsedUs + 200'000);
     if (Enemy.Kind != EnemyKind::Brute || !Enemy.Health)
         Enemy.Tell = {};
 }
@@ -488,6 +554,7 @@ bool Encounter::DamagePlayer(int Amount)
         return false;
     Run.Health = (std::max)(0, Run.Health - Amount);
     Run.LastDamageUs = Run.ElapsedUs;
+    ReleaseBreaker();
     CancelRepair();
     if (Run.Health == 0)
         Run.Result = Outcome::Dead;

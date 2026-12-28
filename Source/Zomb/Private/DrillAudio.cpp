@@ -119,7 +119,7 @@ void AZombGameMode::StopDrillCues()
 
 void AZombGameMode::SetPowerAudio()
 {
-    if (!bLights || !bStarted)
+    if (!LightsOn() || !bStarted)
     {
         if (PowerAudio)
             PowerAudio->Stop();

@@ -46,4 +46,6 @@ The drill source edits are mono 48 kHz PCM in `Art/Audio/Drill`. Their matching 
 
 **Shotgun placeholders.** Its two recordings above are not downloaded yet. Until then it reuses drill sounds: a low Shot to fire, Click for an empty tube and for each shell loaded, and Wood when it comes off the wall. The clicks stop when a reload is interrupted.
 
+**Power and trap placeholders.** Use PowerTrip on a cut, stop PowerHum, then play Click and restart the hum on restoration. Both traps reuse Reload on placement. The snare snaps with Crack and the arc plate uses a higher pitched PowerTrip.
+
 **Playtest.** Place board hits and breaks at the actual entrance and mirror the breach with a directional caption. Check that players identify west versus side gate from the nave, gallery and both stairs. When weather is added, duck rain and drips under the runner gasp and bell, and verify both cues stay recognizable during combat. Check muted play with directional captions and shape-coded breach and power cues.

@@ -224,6 +224,10 @@ bool AZombCathedral::Build()
     // The hooded lamp over the breaker keeps the one goal of an outage in sight.
     const FVector Panel = World(Layout.Breaker) + FVector(90, 0, 0);
     AddOutageSpot(Panel + FVector(-62, 0, 286), Panel + FVector(0, 0, 130), 55, 420, FLinearColor(0.85f, 1.f, 0.78f), 1.3f);
+    BreakerHandle = Part(GetRootComponent(), Panel + FVector(-24, 0, 159), {12, 56, 14}, SupplyColor);
+    PlateStrips = Glow({110, 211, 255}, 1.2f);
+    for (const Point& Landing : Layout.Landings)
+        BuildLanding(World(Landing));
     AddAir();
 
     BuildDoor(World(Layout.WestDoor), true);
@@ -453,6 +457,44 @@ void AZombCathedral::SyncBoard(int32 Index, const Zomb::EncounterState& State)
         Board.BrokenAt = -1;
 }
 
+void AZombCathedral::BuildLanding(FVector Centre)
+{
+    // Painted corners mark the contact area even with the lamps off.
+    auto* Paint = Glow({255, 197, 81}, 0.25f);
+    for (double X : {-1., 1.})
+        for (double Y : {-1., 1.})
+        {
+            Part(GetRootComponent(), Centre + FVector(105 * X, 110 * Y, .3), {55, 5, .5},
+                IronColor)->SetMaterial(0, Paint);
+            Part(GetRootComponent(), Centre + FVector(130 * X, 85 * Y, .3), {5, 46, .5},
+                IronColor)->SetMaterial(0, Paint);
+        }
+    auto Group = [&]()
+    {
+        auto* Root = NewObject<USceneComponent>(this);
+        Root->SetupAttachment(GetRootComponent());
+        Root->SetRelativeLocation(Centre);
+        Root->RegisterComponent();
+        return Root;
+    };
+    auto* Wire = Group();
+    Snares.Add(Wire);
+    for (double Side : {-1., 1.})
+    {
+        Part(Wire, {119 * Side, 0, 4}, {18, 28, 8}, IronColor);
+        Part(Wire, {119 * Side, 0, 14}, {8, 10, 20}, PlankColor);
+        Part(Wire, {0, 0, 14 + Side * 5}, {238, 1, 1}, IronColor)->SetMaterial(0, Paint);
+    }
+    auto* Plate = Group();
+    Plates.Add(Plate);
+    Part(Plate, {0, 0, 1}, {250, 210, 2}, IronColor);
+    for (int32 I = -3; I <= 3; ++I)
+    {
+        Part(Plate, {0, 28. * I, 2.5}, {226, 22, 1}, {127, 141, 153});
+        Part(Plate, {0, 28. * I, 3.2}, {204, 3, .4}, IronColor)->SetMaterial(0, PlateStrips);
+    }
+}
+
 void AZombCathedral::AddShotgun(USceneComponent* Parent)
 {
     const FColor Steel(152, 159, 172); // Pale enough to read against its iron backing.
@@ -489,6 +531,8 @@ FVector AZombCathedral::PlankLocation(int32 Id) const
 
 void AZombCathedral::SetWorkLights(bool bEnabled)
 {
+    BreakerHandle->SetRelativeLocation(Zomb::World(Zomb::Cathedral().Breaker) + FVector(66, 0, bEnabled ? 159 : 140));
+    PlateStrips->SetScalarParameterValue(TEXT("Glow"), bEnabled ? 1.2f : 0.f);
     for (auto& Light : WorkLights)
         Light->SetVisibility(bEnabled);
     Bulbs->SetScalarParameterValue(TEXT("Glow"), bEnabled ? BulbGlow : 0.f);
@@ -519,6 +563,8 @@ void AZombCathedral::Sync(const Zomb::EncounterState& State)
     }
     for (int32 I = 0; I < 2; ++I)
     {
+        Snares[I]->SetVisibility(State.Traps[I] == Zomb::Trap::Snare, true);
+        Plates[I]->SetVisibility(State.Traps[I] == Zomb::Trap::Plate, true);
         CacheLids[I]->SetVisibility(State.Planks[2 + I * 2] == PlankState::Stored);
         SyncBoard(I, State);
         const bool bStanding = State.SideBoards[I] > 0;

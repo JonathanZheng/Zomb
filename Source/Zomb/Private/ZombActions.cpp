@@ -86,16 +86,14 @@ void AZombGameMode::FireShotgun()
     const auto& State = Run.State();
     if (State.Shells == 0 && !State.ReloadUntilUs && State.CarriedPlank < 0 && State.ElapsedUs >= State.NextAttackUs)
         PlayCue(Zomb::Cue::Click, Player->Muzzle(), 0.76f, 0.8f);
-    // Two fixed rings, 4 degrees out at the widest. That is 35 cm at 5 m, so
-    // a whole blast only lands up close.
     Zomb::Pellets Struck{};
     const FRotationMatrix View(Player->GetControlRotation());
+    const auto Spread = Zomb::PelletSpread(FMath::FRand() * UE_DOUBLE_TWO_PI);
+    const double Edge = FMath::Tan(FMath::DegreesToRadians(Zomb::ShotgunSpreadDegrees));
     for (std::size_t I = 0; I < Struck.size(); ++I)
     {
-        const double Turn = UE_DOUBLE_TWO_PI * static_cast<double>(I) / static_cast<double>(Struck.size());
-        const double Slope = FMath::Tan(FMath::DegreesToRadians(I % 2 ? 4.0 : 1.6));
-        const FVector Aim = View.GetScaledAxis(EAxis::X) + Slope *
-            (FMath::Cos(Turn) * View.GetScaledAxis(EAxis::Y) + FMath::Sin(Turn) * View.GetScaledAxis(EAxis::Z));
+        const FVector Aim = View.GetScaledAxis(EAxis::X) + Edge *
+            (Spread[I].Right * View.GetScaledAxis(EAxis::Y) + Spread[I].Up * View.GetScaledAxis(EAxis::Z));
         const auto* Enemy = Cast<AZombWalker>(TraceShot(*Player, Aim.GetSafeNormal()).GetActor());
         Struck[I] = Enemy ? Enemy->Id() : -1;
     }

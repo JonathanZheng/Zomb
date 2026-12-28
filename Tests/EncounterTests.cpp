@@ -1,5 +1,7 @@
 #include "Encounter.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <limits>
@@ -335,15 +337,15 @@ bool ShotgunBlast()
     // Walker 2 has not arrived. One bad pellet rejects the shot and keeps the shell.
     VERIFY_DRILL(!Game.FireShotgun({0, 0, 0, 0, 0, 0, 0, 2}) && !Game.FireShotgun({-2, 0, 0, 0, 0, 0, 0, 0}));
     VERIFY_DRILL(S.Shells == 4 && S.Walkers[0].Health == 50);
-    VERIFY_DRILL(Game.FireShotgun({0, 0, 0, 1, 1, 1, 1, -1}));
-    VERIFY_DRILL(S.Walkers[0].Health == 5 && S.Walkers[0].LastDamage == 45);
-    VERIFY_DRILL(S.Walkers[1].Health == 0 && S.Walkers[1].LastDamage == 60);
+    VERIFY_DRILL(Game.FireShotgun({0, 1, 1, 1, 1, -1, -1, -1}));
+    VERIFY_DRILL(S.Walkers[0].Health == 25 && S.Walkers[0].LastDamage == 25);
+    VERIFY_DRILL(S.Walkers[1].Health == 0 && S.Walkers[1].LastDamage == 100);
     VERIFY_DRILL(S.Shells == 3 && !Game.CanWalkerAttack(0));
 
     Game.Advance(Encounter::PumpCooldownUs - 1);
     VERIFY_DRILL(!Game.FireShotgun(AllMiss) && S.Shells == 3);
     Game.Advance(1);
-    VERIFY_DRILL(Game.FireShotgun(AllMiss) && S.Shells == 2 && S.Walkers[0].Health == 5);
+    VERIFY_DRILL(Game.FireShotgun(AllMiss) && S.Shells == 2 && S.Walkers[0].Health == 25);
     Game.Advance(Encounter::PumpCooldownUs);
 
     // The pump needs both hands, like the axe.
@@ -372,9 +374,9 @@ bool ShotgunAgainstSpecials()
     VERIFY_DRILL(Runner.Tell.Dashing && Brute.Tell.Aim == Target::Player);
     const auto SlamUs = Brute.Tell.DueUs;
 
-    // A full blast hurts the brute without cancelling its slam or the charge beside it.
-    VERIFY_DRILL(Game.FireShotgun({1, 1, 1, 1, 1, 1, 1, 1}));
-    VERIFY_DRILL(Brute.Health == 80 && Brute.LastDamage == 120 && Brute.StaggerUntilUs == 0);
+    // Seven pellets leave the brute standing, with its slam and the charge beside it intact.
+    VERIFY_DRILL(Game.FireShotgun({1, 1, 1, 1, 1, 1, 1, -1}));
+    VERIFY_DRILL(Brute.Health == 25 && Brute.LastDamage == 175 && Brute.StaggerUntilUs == 0);
     VERIFY_DRILL(Brute.Tell.Aim == Target::Player && Brute.Tell.DueUs == SlamUs && Runner.Tell.Dashing);
     Game.Advance(SlamUs - Game.State().ElapsedUs, {}, {Target::None, Target::Player});
     VERIFY_DRILL(Game.State().Health == 70 && Brute.LastAttackUs == SlamUs);
@@ -384,9 +386,41 @@ bool ShotgunAgainstSpecials()
     VERIFY_DRILL(Game.TakeShotgun());
     Game.Advance(700'000, {}, {Target::DashRange});
     VERIFY_DRILL(Runner.Tell.Dashing && Game.FireShotgun({0, -1, -1, -1, -1, -1, -1, -1}));
-    VERIFY_DRILL(Runner.Health == 35 && Runner.Tell.Aim == Target::None && !Runner.Tell.Dashing);
+    VERIFY_DRILL(Runner.Health == 25 && Runner.Tell.Aim == Target::None && !Runner.Tell.Dashing);
     Game.Advance(199'999, {}, {Target::Player});
     VERIFY_DRILL(Game.State().Health == 100 && !Game.CanWalkerAttack(0));
+
+    // A full blast fells a fresh brute.
+    Game.Restart({Spawn(Entrance::West, EnemyKind::Brute)});
+    VERIFY_DRILL(Game.TakeShotgun() && Game.FireShotgun({0, 0, 0, 0, 0, 0, 0, 0}));
+    VERIFY_DRILL(Game.State().Walkers[0].Health == 0 && Game.State().Walkers[0].LastDamage == 200);
+    return true;
+}
+
+// Every blast fills the whole circle, however the pattern is turned.
+bool RoundPelletSpread()
+{
+    for (const double Roll : {0.0, 0.7, 2.0, 3.9, 6.28})
+    {
+        const auto Spread = PelletSpread(Roll);
+        double Nearest = 1, Farthest = 0, Right = 0, Left = 0, Up = 0, Down = 0;
+        int Inner = 0;
+        for (std::size_t I = 0; I < Spread.size(); ++I)
+        {
+            const double Out = std::hypot(Spread[I].Right, Spread[I].Up);
+            Nearest = std::min(Nearest, Out);
+            Farthest = std::max(Farthest, Out);
+            Inner += Out < 0.6;
+            Right = std::max(Right, Spread[I].Right);
+            Left = std::min(Left, Spread[I].Right);
+            Up = std::max(Up, Spread[I].Up);
+            Down = std::min(Down, Spread[I].Up);
+            for (std::size_t J = 0; J < I; ++J)
+                VERIFY_DRILL(std::hypot(Spread[I].Right - Spread[J].Right, Spread[I].Up - Spread[J].Up) > 0.35);
+        }
+        VERIFY_DRILL(Nearest == 0 && Farthest > 0.999 && Farthest < 1.001 && Inner >= 2 && Inner <= 4);
+        VERIFY_DRILL(Right > 0.5 && Left < -0.5 && Up > 0.5 && Down < -0.5);
+    }
     return true;
 }
 
@@ -535,7 +569,7 @@ int main()
 {
     if (!WaveAndLull() || !ScriptedDrill() || !RepairAtDawn() || !Interruptions()
         || !DamagePriorityAndRestart() || !StagedStock() || !PistolAndReload() || !ShotgunBlast()
-        || !ShotgunAgainstSpecials() || !InterruptedShellReload() || !CacheClaims() || !AxeAndStamina())
+        || !ShotgunAgainstSpecials() || !RoundPelletSpread() || !InterruptedShellReload() || !CacheClaims() || !AxeAndStamina())
         return 1;
     std::puts("Encounter passed: wave, combat, shotgun, stamina, stock, caches, repair at 100 s and at dawn, death and restart.");
     return 0;

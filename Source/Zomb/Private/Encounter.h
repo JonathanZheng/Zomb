@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 
@@ -71,6 +72,29 @@ constexpr EnemyStats Stats(EnemyKind Kind)
 
 inline constexpr std::size_t PelletCount = 8;
 using Pellets = std::array<int, PelletCount>; // The walker each pellet hits, or -1.
+
+// Half the angle of the cone that pellets leave in from the hip.
+inline constexpr double ShotgunSpreadDegrees = 3.5;
+
+struct PelletOffset
+{
+    double Right = 0, Up = 0; // Inside the unit circle, which is the edge of the cone.
+};
+
+// One pellet goes where the player aims. The rest wind out to the edge of the
+// circle. Roll is in radians and turns the whole pattern, so no two blasts match.
+inline std::array<PelletOffset, PelletCount> PelletSpread(double Roll)
+{
+    constexpr double GoldenAngle = 2.399963229728653;
+    std::array<PelletOffset, PelletCount> Spread{};
+    for (std::size_t I = 0; I < PelletCount; ++I)
+    {
+        const double Out = std::sqrt(static_cast<double>(I) / static_cast<double>(PelletCount - 1));
+        const double Turn = Roll + GoldenAngle * static_cast<double>(I);
+        Spread[I] = {Out * std::cos(Turn), Out * std::sin(Turn)};
+    }
+    return Spread;
+}
 
 struct Windup
 {

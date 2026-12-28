@@ -359,7 +359,7 @@ private:
             if (State.Shells == 4)
                 return false;
             Test.TestTrue(FString::Printf(TEXT("A close blast lands most pellets (%d damage)"), State.Walkers[0].LastDamage),
-                State.Walkers[0].Health == 0 && State.Walkers[0].LastDamage >= 90);
+                State.Walkers[0].Health == 0 && State.Walkers[0].LastDamage >= 150);
             Test.TestEqual(TEXT("The other walker is untouched"), State.Walkers[1].Health, 50);
             break;
         case 7:
@@ -432,6 +432,98 @@ private:
 // is moved to supplies and doors, so this says nothing about difficulty. With bEvade it
 // never fires and keeps away instead, so everyone who ever arrives is alive at dawn.
 // Fixed 60 Hz steps run as fast as the machine allows and never skip a frame.
+// Fires one real blast down the open nave at each range.
+class FZombShotgunRanges final : public IAutomationLatentCommand
+{
+public:
+    explicit FZombShotgunRanges(FAutomationTestBase& InTest) : Test(InTest) {}
+
+    bool Update() override
+    {
+        auto* World = GameWorld();
+        auto* Mode = World ? World->GetAuthGameMode<AZombGameMode>() : nullptr;
+        auto* Player = World ? Cast<AZombPlayer>(UGameplayStatics::GetPlayerCharacter(World, 0)) : nullptr;
+        auto* Controller = Player ? Cast<APlayerController>(Player->GetController()) : nullptr;
+        if (!Test.TestNotNull(TEXT("Game mode"), Mode) || !Test.TestNotNull(TEXT("Player controller"), Controller))
+            return true;
+        if (GetCurrentRunTime() > 30)
+        {
+            Test.AddError(FString::Printf(TEXT("Timed out at range %d step %d"), Shot, Step));
+            Mode->RestartDrill();
+            return true;
+        }
+
+        const auto& State = Mode->Drill().State();
+        switch (Step)
+        {
+        case 0: // Each range starts fresh and takes the shotgun off the wall.
+            Mode->RestartDrill();
+            Tap(*Controller, EKeys::Enter);
+            Player->SetActorLocation(Zomb::World(Zomb::Cathedral().Vestry) + FVector(110, 0, 91),
+                false, nullptr, ETeleportType::TeleportPhysics);
+            Controller->SetControlRotation(FRotator(-10, 180, 0));
+            break;
+        case 1:
+            if (State.ElapsedUs == 0)
+                return false;
+            Tap(*Controller, EKeys::E);
+            break;
+        case 2:
+        {
+            if (!State.HasShotgun || State.Equipped != Zomb::Weapon::Shotgun)
+                return false;
+            Player->SetActorLocation({275, 0, 91}, false, nullptr, ETeleportType::TeleportPhysics);
+            AZombWalker* Target = nullptr;
+            for (TActorIterator<AZombWalker> It(World); It; ++It)
+                if (It->Id() == 0)
+                    Target = *It;
+            if (!Target)
+                return false;
+            Target->SetActorLocationAndRotation(
+                FVector(275 + Ranges[Shot].Distance, 0, Player->GetActorLocation().Z),
+                FRotator(0, 180, 0), false, nullptr, ETeleportType::TeleportPhysics);
+            const FVector Chest = Target->GetActorLocation() + FVector(0, 0, 20);
+            Controller->SetControlRotation((Chest - Player->AimOrigin()).Rotation());
+            break;
+        }
+        case 3:
+            Tap(*Controller, EKeys::LeftMouseButton);
+            break;
+        default:
+        {
+            if (State.Shells == 4)
+                return false;
+            const auto& Range = Ranges[Shot];
+            const int32 Damage = State.Walkers[0].LastHitUs >= 0 ? State.Walkers[0].LastDamage : 0;
+            Test.TestTrue(FString::Printf(TEXT("Blast at %.0f cm does %d to %d, got %d"),
+                Range.Distance, Range.Least, Range.Most, Damage), Damage >= Range.Least && Damage <= Range.Most);
+            if (++Shot == UE_ARRAY_COUNT(Ranges))
+            {
+                Controller->FlushPressedKeys();
+                Mode->RestartDrill();
+                return true;
+            }
+            Step = 0;
+            return false;
+        }
+        }
+        ++Step;
+        return false;
+    }
+
+private:
+    struct FRange
+    {
+        double Distance;
+        int32 Least, Most; // A pistol shot does 25, or 50 to the head.
+    };
+    static constexpr FRange Ranges[] = {{90, 200, 200}, {250, 175, 200},
+        {600, 175, 200}, {1200, 50, 150}, {1800, 25, 100}};
+    FAutomationTestBase& Test;
+    int32 Shot = 0;
+    int32 Step = 0;
+};
+
 class FZombFullSiege final : public IAutomationLatentCommand
 {
 public:
@@ -1245,6 +1337,19 @@ bool FZombSuppliesSmoke::RunTest(const FString& Parameters)
     if (!TestNotNull(TEXT("Start the game with -game"), Mode) || !TestTrue(TEXT("Fresh drill"), Mode->Preparing()))
         return false;
     AddCommand(new FZombPlaySupplies(*this));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZombShotgunSmoke, "Zomb.Greybox.Shotgun",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FZombShotgunSmoke::RunTest(const FString& Parameters)
+{
+    const UWorld* World = GameWorld();
+    const auto* Mode = World ? World->GetAuthGameMode<AZombGameMode>() : nullptr;
+    if (!TestNotNull(TEXT("Start the game with -game"), Mode))
+        return false;
+    AddCommand(new FZombShotgunRanges(*this));
     return true;
 }
 

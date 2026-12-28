@@ -252,3 +252,7 @@ Screenshots at 1440 x 900, default HUD then large:
 ![Both entrances breached](minimap/breached.jpg)
 ![The gallery plan](minimap/gallery.jpg)
 ![Large HUD, paused beside the breaker](minimap/large-paused.jpg)
+
+The trap caption sits under the entrance panels. This capture forces the caption on to show where it lands:
+
+![Trap caption under the panels at the large HUD](minimap/trap-caption.jpg)

@@ -111,8 +111,9 @@ void AZombHUD::DrawHUD()
     }
     if (const FString Trap = Mode->TrapCaption(); !Trap.IsEmpty())
     {
-        Box(26, 192, 268, 38, Dark);
-        Label(Trap, 39, 201, 242, 20, Amber);
+        // Under the two entrance panels, wherever those sit.
+        Box(26, PanelTop + 168, 268, 38, Dark);
+        Label(Trap, 39, PanelTop + 177, 242, 20, Amber);
     }
 
     if (Mode->Preparing() || bPaused || bEnded)

@@ -192,6 +192,43 @@ void CheckCachePlanks()
     std::puts("Siege: staged and dropped cache planks across every bell passed");
 }
 
+// The HUD must know when there is nothing left to fit, and when a closed cache still has some.
+void CheckPlankStock()
+{
+    const Conditions Work{true, true, true, false};
+    Encounter Run;
+    const auto& State = Run.State();
+    const auto Fit = [&](int Id)
+    {
+        for (int Hits = 0; Hits < 6; ++Hits)
+        {
+            REQUIRE(Run.AttackBoard(0));
+            Run.Advance(Encounter::WalkerCooldownUs);
+        }
+        REQUIRE(Run.PlankLeft() && Run.PickUp(Id) && Run.PlankLeft());
+        Run.Advance(Encounter::RepairDurationUs - 1, Work);
+        REQUIRE(State.Planks[static_cast<std::size_t>(Id)] == PlankState::Reserved && Run.PlankLeft());
+        Run.Advance(1, Work);
+        REQUIRE(State.Planks[static_cast<std::size_t>(Id)] == PlankState::Used);
+    };
+    REQUIRE(Run.PlankLeft());
+    Fit(0);
+    REQUIRE(Run.PickUp(1) && Run.Drop() && Run.PlankLeft()); // One on the floor still counts.
+    Fit(1);
+    REQUIRE(!Run.PlankLeft() && !Run.Claimed(Cache::Breaker) && !Run.Claimed(Cache::Vestry));
+    REQUIRE(Run.Claim(Cache::Vestry));
+    Fit(4);
+    Fit(5);
+    REQUIRE(!Run.PlankLeft() && !Run.Claimed(Cache::Breaker));
+    REQUIRE(Run.Claim(Cache::Breaker));
+    Fit(2);
+    Fit(3);
+    REQUIRE(!Run.PlankLeft() && Run.Claimed(Cache::Breaker) && Run.Claimed(Cache::Vestry));
+    Run.Restart();
+    REQUIRE(Run.PlankLeft());
+    std::puts("Siege: plank stock from two staged to none passed");
+}
+
 // Repairs and shell loading are actions of the run, so a bell must not cut them short.
 void CheckWorkAcrossBells()
 {
@@ -399,6 +436,7 @@ int main()
     CheckSchedule();
     CheckTransitions();
     CheckCachePlanks();
+    CheckPlankStock();
     CheckWorkAcrossBells();
     CheckDawnDamage();
     CheckLaterStart();

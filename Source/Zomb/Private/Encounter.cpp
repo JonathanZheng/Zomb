@@ -513,6 +513,12 @@ bool Encounter::Claimed(Cache Which) const
     return First >= 0 && Run.Planks[EncounterSlot(First)] != PlankState::Stored;
 }
 
+bool Encounter::PlankLeft() const
+{
+    return std::any_of(Run.Planks.begin(), Run.Planks.end(), [](PlankState Plank)
+        { return Plank != PlankState::Stored && Plank != PlankState::Used; });
+}
+
 bool Encounter::PickUp(int PlankId)
 {
     if (Run.Result != Outcome::Running || Run.CarriedPlank >= 0

@@ -39,10 +39,13 @@ public:
     bool CanSprint() const { return Run.CanSprint() && !bSwingPending; }
     float SwingPhase() const;
     FString Prompt() const;
+    static FString Objective(const Zomb::Encounter& Run); // The line at the bottom of the HUD.
+    bool ConfirmingReset() const { return bConfirmReset; }
 
     void StartDrill();
     void StartSiege(const Zomb::SpawnPlan& Plan, int32 Wave = 0);
     void RestartDrill();
+    void PressReset(); // The T key.
     void PauseDrill();
     void ToggleLights();
     void CaptureView();
@@ -113,6 +116,7 @@ private:
     bool bSwingPending = false;
     bool bStarted = false;
     bool bRepairHeld = false;
+    bool bConfirmReset = false;
     bool bLights = true;
     bool bLargeHud = false;
     bool bProfile = false;

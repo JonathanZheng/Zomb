@@ -111,7 +111,8 @@ void AZombHUD::DrawHUD()
         }
         else
         {
-            Label(bPaused ? TEXT("Siege paused") : TEXT("Hold the cathedral until dawn"),
+            Label(Mode->ConfirmingReset() ? TEXT("Give up this siege?") :
+                bPaused ? TEXT("Siege paused") : TEXT("Hold the cathedral until dawn"),
                 CX - 320, Top + 17, 640, 34, Chalk);
             Label(TEXT("Five waves. They come to the west doors first, then to the side gate behind you as well."),
                 CX - 332, Top + 62, 664, 23, Chalk);
@@ -119,9 +120,10 @@ void AZombHUD::DrawHUD()
                 CX - 330, Top + 100, 660, 20, Muted);
             Label(TEXT("1  Pistol      2  Axe      3  Shotgun      R  Reload      E  Take / hold to repair      Q  Drop"),
                 CX - 330, Top + 128, 660, 20, Muted);
-            Label(TEXT("L  Lights      H  HUD size      P  Pause      T  Reset"),
+            Label(TEXT("L  Lights      H  HUD size      P  Pause, then T to start over"),
                 CX - 330, Top + 156, 660, 20, Muted);
-            Label(bPaused ? TEXT("P    /    Resume") : TEXT("ENTER    /    Begin the siege"),
+            Label(Mode->ConfirmingReset() ? TEXT("T    /    Start over            P    /    Keep playing") :
+                bPaused ? TEXT("P    /    Resume") : TEXT("ENTER    /    Begin the siege"),
                 CX - 320, Top + 192, 640, 24, Amber);
         }
         return;
@@ -170,13 +172,7 @@ void AZombHUD::DrawHUD()
         if (State.RepairUs > 0)
             Box(CX - 210, CY + 126, 420.f * State.RepairUs / Zomb::Encounter::RepairDurationUs, 5, Green);
     }
-    const bool bWestOpen = Drill.Breached(), bSideOpen = Drill.Breached(Zomb::Entrance::Side);
-    const bool bWestGap = State.Boards[0] == 0, bSideGap = State.SideBoards[0] == 0;
     Box(CX - 233, Height - 76, 466, 50, Dark);
-    Label(bWestOpen && bSideOpen ? TEXT("Both entrances are open. Clear one and fit a plank") :
-        bWestOpen ? TEXT("Clear the west doors and fit a plank") :
-        bSideOpen ? TEXT("Clear the side gate and fit a plank") :
-        bWestGap ? TEXT("Take a plank and refit the west doors") :
-        bSideGap ? TEXT("Take a plank and refit the side gate") : TEXT("Hold both entrances until dawn"),
-        CX - 213, Height - 63, 426, 24, bWestGap || bSideGap ? Amber : Green);
+    Label(Mode->Objective(Drill), CX - 213, Height - 63, 426, 24,
+        State.Boards[0] == 0 || State.SideBoards[0] == 0 ? Amber : Green);
 }

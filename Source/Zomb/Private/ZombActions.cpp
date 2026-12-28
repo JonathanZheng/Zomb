@@ -287,6 +287,25 @@ void AZombGameMode::Drop()
     }
 }
 
+FString AZombGameMode::Objective(const Zomb::Encounter& Run)
+{
+    const bool bWestGap = Run.State().Boards[0] == 0, bSideGap = Run.State().SideBoards[0] == 0;
+    if (!bWestGap && !bSideGap)
+        return TEXT("Hold both entrances until dawn");
+    if (!Run.PlankLeft())
+    {
+        const bool bBreaker = !Run.Claimed(Zomb::Cache::Breaker), bVestry = !Run.Claimed(Zomb::Cache::Vestry);
+        return bBreaker && bVestry ? TEXT("Open the breaker or vestry cache for more planks") :
+            bBreaker ? TEXT("Open the breaker cache for more planks") :
+            bVestry ? TEXT("Open the vestry cache for more planks") : TEXT("No planks left. Survive until dawn");
+    }
+    const bool bWestOpen = Run.Breached(), bSideOpen = Run.Breached(Zomb::Entrance::Side);
+    return bWestOpen && bSideOpen ? TEXT("Both entrances are open. Clear one and fit a plank") :
+        bWestOpen ? TEXT("Clear the west doors and fit a plank") :
+        bSideOpen ? TEXT("Clear the side gate and fit a plank") :
+        bWestGap ? TEXT("Take a plank and refit the west doors") : TEXT("Take a plank and refit the side gate");
+}
+
 FString AZombGameMode::Prompt() const
 {
     const Focus Selection = FindUse();

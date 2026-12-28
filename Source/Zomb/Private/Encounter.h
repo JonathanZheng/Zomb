@@ -202,6 +202,7 @@ public:
     // Only staged or dropped planks can be picked up. Drop cancels work.
     bool Claim(Cache Which);
     bool Claimed(Cache Which) const;
+    bool PlankLeft() const; // Staged, dropped or in hand. A closed cache does not count.
     bool PickUp(int PlankId);
     bool Drop();
 

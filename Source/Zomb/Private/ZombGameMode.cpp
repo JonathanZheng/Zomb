@@ -146,9 +146,19 @@ void AZombGameMode::BeginWave()
     // Issue 55 cuts the power here when Wave.PowerTrips is set, at waves three and five.
 }
 
+// T sits beside R, so it does nothing during a siege. Pause first, then press it twice.
+void AZombGameMode::PressReset()
+{
+    if (bStarted && Run.State().Result == Zomb::Outcome::Running && !bConfirmReset)
+        bConfirmReset = UGameplayStatics::IsGamePaused(this);
+    else
+        RestartDrill();
+}
+
 void AZombGameMode::RestartDrill()
 {
     UGameplayStatics::SetGamePaused(this, false);
+    bConfirmReset = false;
     for (auto& Enemy : Walkers)
     {
         if (Enemy)
@@ -190,6 +200,7 @@ void AZombGameMode::PauseDrill()
     if (auto* Player = Defender())
         Player->StopInput();
     Profile.Discontinuity();
+    bConfirmReset = false;
     UGameplayStatics::SetGamePaused(this, !UGameplayStatics::IsGamePaused(this));
 }
 

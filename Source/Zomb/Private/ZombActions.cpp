@@ -154,7 +154,10 @@ void AZombGameMode::ResolveAttack(bool bAxe)
     if (bAxe ? Run.SwingAxe(Id) : Run.FirePistol(Id, Hit))
     {
         if (!bAxe)
+        {
+            LastPistolShotUs = State.ElapsedUs;
             PlayCue(Zomb::Cue::Shot, Player->Muzzle(), 0.88f);
+        }
         if (Enemy)
         {
             PlayCue(Zomb::Cue::Impact, Contact.ImpactPoint, bAxe ? 0.97f : 0.70f, bAxe ? 0.82f : 1.12f);

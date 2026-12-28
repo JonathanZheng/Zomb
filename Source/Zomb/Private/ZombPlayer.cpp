@@ -5,6 +5,8 @@
 #include "Components/InputComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
+#include "Engine/StaticMesh.h"
+#include "UObject/ConstructorHelpers.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "ZombCathedral.h"
 #include "ZombGameMode.h"
@@ -27,6 +29,24 @@ AZombPlayer::AZombPlayer()
     Camera->AspectRatioAxisConstraint = AspectRatio_MaintainXFOV;
     Pistol = CreateDefaultSubobject<USceneComponent>(TEXT("Pistol"));
     Pistol->SetupAttachment(Camera);
+    Camera->SetEnableFirstPersonScale(true);
+    Camera->SetFirstPersonScale(.54f);
+    auto AddPart = [this](const TCHAR* Name)
+    {
+        auto* Piece = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+        Piece->SetupAttachment(Pistol);
+        Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Piece->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);
+        const FString Path = FString::Printf(TEXT("/Game/Pistol/SM_Pistol%s.SM_Pistol%s"), Name, Name);
+        ConstructorHelpers::FObjectFinder<UStaticMesh> Mesh(*Path);
+        Piece->SetStaticMesh(Mesh.Object);
+        return Piece;
+    };
+    AddPart(TEXT("Frame"));
+    Slide = AddPart(TEXT("Slide"));
+    Magazine = AddPart(TEXT("Magazine"));
+    Hammer = AddPart(TEXT("Hammer"));
+    Trigger = AddPart(TEXT("Trigger"));
     Axe = CreateDefaultSubobject<USceneComponent>(TEXT("Axe"));
     Axe->SetupAttachment(Camera);
     Shotgun = CreateDefaultSubobject<USceneComponent>(TEXT("Shotgun"));
@@ -42,10 +62,6 @@ void AZombPlayer::BeginPlay()
 
     auto& Scene = *Mode->Scene();
     const FColor Steel(74, 87, 103);
-    const FColor Grip(49, 57, 72);
-    Scene.Part(Pistol, {8, 0, 0}, {22, 4.5, 5}, Steel);
-    Scene.Part(Pistol, {1, 0, -6}, {7, 4, 12}, Grip);
-    Scene.Part(Pistol, {15, 0, 3}, {1, 1, 1}, {235, 181, 78});
     Scene.Part(Axe, {0, 0, 0}, {4, 4, 48}, {159, 106, 68});
     Scene.Part(Axe, {5, 0, 19}, {17, 6, 10}, Steel);
     Scene.Part(Axe, {12, 0, 19}, {4, 4, 14}, {190, 195, 202});
@@ -167,8 +183,31 @@ void AZombPlayer::Tick(float DeltaSeconds)
 
     const bool bReload = State.ReloadUntilUs > State.ElapsedUs;
     const float Kick = FMath::Clamp(static_cast<float>(State.NextAttackUs - State.ElapsedUs) / 250000.f, 0.f, 1.f);
-    Pistol->SetRelativeLocationAndRotation({23, 13, bReload ? -23.0 : -12.0},
-        FRotator(bReload ? -30.f : Kick * 6.f, -4, 0));
+    if (Pistol->IsVisible())
+    {
+        const double Reload = bReload ? 1. - double(State.ReloadUntilUs - State.ElapsedUs)
+            / Zomb::Encounter::ReloadDurationUs : 0.;
+        const double Tilt = FMath::SmoothStep(0., .23, Reload) - FMath::SmoothStep(.76, 1., Reload);
+        const double Drop = FMath::SmoothStep(.18, .39, Reload) - FMath::SmoothStep(.49, .71, Reload);
+        const double Shot = (State.ElapsedUs - Mode->PistolShotUs()) / 1000000.;
+        const double Recoil = FMath::SmoothStep(0., .045, Shot) - FMath::SmoothStep(.045, .25, Shot);
+        const double Cycle = FMath::SmoothStep(0., .03, Shot) - FMath::SmoothStep(.04, .112, Shot);
+        const double Lock = State.Loaded == 0 ? FMath::SmoothStep(0., .03, Shot)
+            * (1. - FMath::SmoothStep(.73, .79, Reload)) : 0.;
+        const double Travel = FMath::Max(Cycle, Lock);
+        Pistol->SetRelativeLocationAndRotation({32 - 2 * Recoil + 3 * Tilt, 13 + 3 * Tilt, -17 + 10 * Tilt},
+            FRotator(3 + 9 * Recoil + 9 * Tilt, -5 + 38 * Tilt, -42 * Tilt - 2 * Recoil));
+        Slide->SetRelativeLocation({-3.6 * Travel, 0, 0});
+        Magazine->SetRelativeLocation({-4 * Drop, 0, -18 * Drop});
+        // Rotate about the source pins. The exported meshes share the frame origin.
+        auto Pivot = [](UStaticMeshComponent* Part, FVector Pin, double Angle)
+        {
+            const FRotator Rotation(Angle, 0, 0);
+            Part->SetRelativeLocationAndRotation(Pin - Rotation.RotateVector(Pin), Rotation);
+        };
+        Pivot(Hammer, {-2.9, 0, 4.94}, -32 * (1. - FMath::SmoothStep(0., .044, Shot)));
+        Pivot(Trigger, {5.12, 0, 3.58}, -9 * (1. - FMath::SmoothStep(.05, .17, Shot)));
+    }
     Shotgun->SetRelativeLocationAndRotation({(bReload ? 22.0 : 28.0) - Kick * 6, 14, bReload ? -22.0 : -16.0},
         FRotator(bReload ? 24.f : Kick * 9.f, -4, bReload ? -35.f : 0.f));
     const double Arc = FMath::Sin(PI * Mode->SwingPhase());

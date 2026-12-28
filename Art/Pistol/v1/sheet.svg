@@ -1,0 +1,194 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1520" height="1790" viewBox="0 0 1520 1790">
+<title>Compact pistol | Dry exterior reference v1</title>
+<defs>
+<style>
+text{font-family:Helvetica,Arial,sans-serif;font-size:20px;fill:#262d31}
+.tag{fill:#ad4926;font-size:18px;letter-spacing:2px}
+.small{font-size:17px;fill:#495452}
+.rule{stroke:#a8aaa5;stroke-width:1;fill:none}
+.dim{stroke:#ad4926;stroke-width:1.3;fill:none}
+.part{stroke:#14181c;stroke-width:.48;stroke-linejoin:round;fill:url(#body)}
+</style>
+<linearGradient id="body" x2="0" y2="1">
+<stop stop-color="#656563"/><stop offset=".1" stop-color="#454542"/><stop offset=".36" stop-color="#363635"/><stop offset="1" stop-color="#242423"/>
+</linearGradient>
+<linearGradient id="metal" x2=".12" y2="1">
+<stop stop-color="#9ca4aa"/><stop offset=".16" stop-color="#687078"/><stop offset=".18" stop-color="#464f56"/><stop offset=".8" stop-color="#30353a"/><stop offset=".95" stop-color="#242a2e"/><stop offset="1" stop-color="#687077"/>
+</linearGradient>
+<linearGradient id="round">
+<stop stop-color="#222426"/><stop offset=".14" stop-color="#535558"/><stop offset=".4" stop-color="#434547"/><stop offset=".84" stop-color="#2d2c2c"/><stop offset="1" stop-color="#161819"/>
+</linearGradient>
+<pattern id="grain" width="3.7" height="3.1" patternUnits="userSpaceOnUse">
+<path d="M.5 .7h.5m1.4 1h.7M1 2.6h.5M3 .2h.3" stroke="#74706a" stroke-linecap="round" stroke-width=".46"/>
+<path d="M.5 1.2h.7m1 1h1M1 3h.6" stroke="#0c0c0c" stroke-width=".56"/>
+</pattern>
+<pattern id="grid" width="35" height="35" patternUnits="userSpaceOnUse"><path d="M35 0H0V35" class="rule" opacity=".38"/></pattern>
+<g id="slide" class="part">
+<path d="M8 6V2H14L16 6M154 6L157 0H169L171 6" fill="#25292c"/>
+<path d="M0 9L3 6H171L174 9V28L171 31H2L0 28Z" fill="url(#metal)"/>
+<path d="M.6 11H173M1 28H172" stroke="#a6adb0" opacity=".6" stroke-width=".38"/>
+<path id="cut" d="M139 12L135 28H137.5L141.5 12Z" fill="#161b20" stroke="#737b80" stroke-width=".32"/>
+<use xlink:href="#cut" x="5"/><use xlink:href="#cut" x="10"/><use xlink:href="#cut" x="15"/><use xlink:href="#cut" x="20"/><use xlink:href="#cut" x="25"/>
+<path d="M2 10H31M35 10H56M136 9H167M5 27H13M67 25L83 24" stroke="#c7c8c4" stroke-width=".23" opacity=".65"/>
+</g>
+<g id="frame" class="part">
+<path fill-rule="evenodd" d="M6 31.6H173Q175 32 179 36L178 39Q155 41 162 59L178 109Q180 114 177 118L134 121L119 75Q116 67 108 67H79Q70 67 68 62L63 48H31V45H25V48H10L6 45Z
+M72 50L75 59Q76 62 82 62H105Q110 62 109 56L106 49Q104 46 99 46H74Q71 46 72 50Z"/>
+<path id="trigger" d="M99 46Q91 53 99 60Q88 58 92 46Z" fill="url(#metal)"/>
+<path d="M9 36H66L61 43H11Z" fill="#2a2b2a" stroke="#777877"/>
+<path d="M68 34H157Q161 34 156 37L132 45H110L103 42H68Z" fill="#30312f" stroke="#706e68"/>
+<path id="panel" d="M123 58Q123 53 129 52L150 48Q153 48 154 53L172 110Q173 114 169 114L140 116Z" fill="#292827" stroke="#77716b"/>
+<path d="M123 58Q123 53 129 52L150 48Q153 48 154 53L172 110Q173 114 169 114L140 116Z" fill="url(#grain)" stroke="none" opacity=".72"/>
+<circle cx="82" cy="38" r="2.3" fill="url(#metal)"/>
+<path d="M120 72L135 117M159 61L173 105M13 47H23M34 47H62" fill="none" stroke="#918f86" stroke-width=".45"/>
+</g>
+<path id="foot" class="part" d="M131 121L178 118L180 124L178 125L133 127L131 126Z"/>
+<g id="leftFrame">
+<use xlink:href="#frame"/>
+<path d="M118 33H135V38L119 39Z" class="part"/>
+<path d="M120 35H133M120 37H133" stroke="#8e9292" stroke-width=".6"/>
+<circle cx="116" cy="55" r="4" class="part"/>
+</g>
+<g id="left">
+<use xlink:href="#leftFrame"/><use xlink:href="#foot"/><use xlink:href="#slide"/>
+<path d="M.5 25L1 28L3 30H8" stroke="#d6d1c5" stroke-width=".7" fill="none"/>
+</g>
+<g id="right">
+<use xlink:href="#frame"/><use xlink:href="#foot"/><use xlink:href="#slide"/>
+<path d="M74 6H107V18L104 21H76L74 19Z" class="part" style="fill:#191f23"/>
+<path d="M75 6H106V18H75Z" fill="url(#metal)"/>
+<path d="M108 17H125V21H108Z" class="part"/>
+</g>
+<g id="back" class="part">
+<path d="M-15 32H15L16 37L13 50L15 115L13 123H-13L-15 115L-13 50L-16 37Z" fill="url(#round)"/>
+<path d="M-9 55Q0 48 9 55L11 116H-11Z" fill="url(#grain)"/>
+<rect x="-16" y="121" width="32" height="6" rx="1"/>
+<path d="M-13 31V10L-9 6H9L13 10V31Z" fill="url(#metal)"/>
+<path d="M-9 29V12Q0 9 9 12V29Z" fill="#282c30" stroke="#909497"/>
+<path d="M-10 6L-9 0H-2V4H2V0H9L10 6Z" fill="#22272a"/>
+<circle cx="-6" cy="2.5" r="1.1" fill="#ede5ca"/><circle cx="6" cy="2.5" r="1.1" fill="#ede5ca"/>
+</g>
+<g id="front" class="part">
+<use xlink:href="#back"/>
+<path d="M-13 31V10L-9 6H9L13 10V31Z" fill="url(#metal)"/>
+<circle cy="17" r="7.2" fill="#14171a" stroke="#999d9e"/>
+<circle cy="17" r="5.1" fill="#080909"/>
+<circle cy="27" r="2.3" fill="#25282b"/>
+<path d="M-12 32H12V43L9 48H-9L-12 43Z" fill="url(#round)"/>
+<path d="M-6 48H6V64L4 67H-4L-6 64Z"/>
+<path d="M-11 6V-1H11V6Z" fill="#faf8f3" stroke="none"/>
+<path d="M-9 5V0H-2V5H2V0H9V5M-1.5 6V2H1.5V6" fill="#24272a"/>
+</g>
+<g id="depth" fill="#242525">
+<path fill-rule="evenodd" d="M6 31.6H173Q175 32 179 36L178 39Q155 41 162 59L178 109Q180 114 177 118L134 121L119 75L111 45H63V48H31V45H25V48H10L6 45Z
+"/>
+<path d="M0 9L3 6H171L174 9V28L171 31H2L0 28Z" fill="#596065"/>
+<path d="M131 121L178 118L180 124L178 125L133 127L131 126Z"/>
+</g>
+<g id="stack">
+<use xlink:href="#depth" x="0" y="0"/>
+<use xlink:href="#depth" x="2" y="-0.22"/>
+<use xlink:href="#depth" x="4" y="-0.44"/>
+<use xlink:href="#depth" x="6" y="-0.66"/>
+<use xlink:href="#depth" x="8" y="-0.88"/>
+<use xlink:href="#depth" x="10" y="-1.1"/>
+<use xlink:href="#depth" x="12" y="-1.32"/>
+<use xlink:href="#depth" x="14" y="-1.54"/>
+<use xlink:href="#depth" x="16" y="-1.76"/>
+<use xlink:href="#depth" x="18" y="-1.98"/>
+<use xlink:href="#depth" x="20" y="-2.2"/>
+<use xlink:href="#depth" x="22" y="-2.42"/>
+<use xlink:href="#depth" x="24" y="-2.64"/>
+<use xlink:href="#depth" x="26" y="-2.86"/>
+</g>
+</defs>
+<rect width="1520" height="1790" fill="#faf8f3"/>
+<text x="60" y="70" style="font-size:42px">PISTOL   /   Compact service sidearm</text>
+<text x="1460" y="65" text-anchor="end" class="tag">01    /    DRY     +     EXTERIOR     /     MM</text>
+<path d="M60 96H1460M60 720H1460M60 1000H1460M60 1430H1460" class="rule"/>
+<text x="95" y="144">A    LEFT    /    Master profile</text>
+<text x="795" y="144">B    RIGHT    /    Port side</text>
+<rect x="95" y="211" width="1330" height="455" fill="url(#grid)"/>
+<path d="M95 211V174M725 211V174M95 184H381M439 184H725M95 211H43M95 655.5H43M55 211V410M55 453V655.5" class="dim"/>
+<text x="410" y="190" class="tag" text-anchor="middle">180</text>
+<text x="55" y="438" class="tag" text-anchor="middle">127</text>
+<use xlink:href="#left" transform="translate(95 211) scale(3.5)"/>
+<use xlink:href="#right" transform="translate(1425 211) scale(-3.5 3.5)"/>
+<text x="95" y="693" class="small">10 mm grid     /     3.5 px per mm at native size</text>
+<path d="M795 676h175v12H795Z" fill="#34383a"/><path d="M830 676h35v12H830ZM900 676h35v12H900Z" fill="#ad4926"/>
+<text x="980" y="689" class="small">50 mm</text>
+<text x="95" y="768">C    TOP    /    Muzzle left</text>
+<text x="822" y="768">D    FRONT</text><text x="1140" y="768">E    REAR</text>
+<g transform="translate(95 876) scale(3.5)" class="part">
+<rect x="6" y="-12" width="120" height="24" rx="2"/>
+<rect x="116" y="-16" width="64" height="32" rx="5"/>
+<path d="M0 -10L3 -13H171L174 -10V10L171 13H3L0 10Z" fill="url(#metal)"/>
+<path d="M1 -9H173M1 9H173" stroke="#b4b6b6" stroke-width=".45"/>
+<path d="M74 -13H107V5H74Z" fill="#15191d"/>
+<path d="M75 -12H106V4H75Z" fill="url(#metal)"/>
+<path d="M8 -1.5H16V1.5H8ZM154 -10H171V-2H154ZM154 2H171V10H154Z" fill="#25292c"/>
+<path d="M118 13H135V15H118Z"/>
+</g>
+<path d="M95 941V956H704V941M736 820H754V932H736" class="dim"/>
+<text x="400" y="981" text-anchor="middle" class="tag">174   /   SLIDE</text>
+<text x="768" y="881" class="tag">32</text>
+<use xlink:href="#front" transform="translate(910 790) scale(1.5)"/>
+<use xlink:href="#back" transform="translate(1225 790) scale(1.5)"/>
+<text x="972" y="865" class="small">26 slide</text><text x="972" y="891" class="small">32 heel</text>
+<text x="1280" y="865" class="small">Two pale dots</text><text x="1280" y="891" class="small">Open notch</text>
+<text x="95" y="1049">F    FRONT LEFT</text><text x="580" y="1049">G    REAR LEFT</text>
+<text x="1060" y="1049">H    FIRST PERSON</text>
+<g transform="translate(94 1108) matrix(1.82 -.17 0 2.35 0 0)">
+<use xlink:href="#stack"/><use xlink:href="#left" x="26" y="-2.86"/>
+<g transform="matrix(1 .11 0 1 13 -4.29)" class="part">
+<path d="M-13 27V10L-9 6H9L13 10V27L10 31H-10Z" fill="url(#metal)"/>
+<circle cy="17" r="7.2" fill="#111417" stroke="#878d90"/><circle cy="17" r="5" fill="#050607"/>
+<circle cy="27" r="2.3" fill="#292d30"/>
+<path d="M-6 32H18V45L15 48H-3L-6 45Z" fill="url(#round)"/>
+</g></g>
+<g transform="translate(573 1070) matrix(1.82 .17 0 2.35 0 0)">
+<use xlink:href="#stack"/><use xlink:href="#left"/>
+<g transform="matrix(1 -.25 0 1 187 3.25)" class="part">
+<path d="M-13 31V10L-9 6H9L13 10V31Z" fill="url(#metal)"/>
+<path d="M-9 29V12Q0 9 9 12V29Z" fill="#282c30" stroke="#909497"/>
+<path d="M-10 6L-9 0H-2V4H2V0H9L10 6Z" fill="#22272a"/>
+<circle cx="-6" cy="2.5" r="1.1" fill="#ede5ca"/><circle cx="6" cy="2.5" r="1.1" fill="#ede5ca"/>
+<path d="M-13 37Q-31 44 -24 60L-9 114L16 114L2 60Q-4 41 11 37Z" fill="url(#round)"/>
+</g></g>
+<clipPath id="camera"><rect x="1060" y="1075" width="400" height="323"/></clipPath>
+<g clip-path="url(#camera)">
+<rect x="1060" y="1075" width="400" height="323" fill="#dcdcd7"/>
+<g transform="translate(1312 1240) scale(5)">
+<path d="M-13 10L-26 -14L-23 -18H-8L10 6Z" fill="url(#metal)" stroke="#282e31" stroke-width=".4"/>
+<path d="M-25 -15L-9 6M-10 -17L7 6" stroke="#a8adaf" stroke-width=".4"/>
+<path d="M-17 -7H-4L2 1H-11Z" fill="#23282d"/>
+<path d="M-17 -17V-21H-14V-17Z" fill="#22272a"/>
+<circle cx="-15.5" cy="-19" r="1" fill="#ede5ca"/>
+<path d="M-26 -14V1L-13 31V10Z" fill="#292e31"/>
+<path d="M-20 0V15M-19 2V17M-18 4V19M-17 6V21M-16 8V23M-15 10V25" stroke="#11161a" stroke-width=".55"/>
+<use xlink:href="#back"/>
+</g></g>
+<text x="95" y="1480">J    EMPTY    /    Slide held back</text>
+<text x="565" y="1480">K    MAGAZINE OUT</text>
+<text x="1060" y="1480">L    DRY FINISH</text>
+<g transform="translate(95 1510) scale(1.9)">
+<use xlink:href="#leftFrame"/><use xlink:href="#foot"/>
+<path d="M4 11H48V23H4Z" fill="url(#metal)"/>
+<use xlink:href="#slide" x="32"/>
+<path d="M176 43H205M200 40L205 43L200 46" stroke="#ad4926" fill="none"/>
+</g>
+<g transform="translate(565 1510) scale(1.78)">
+<use xlink:href="#leftFrame"/><use xlink:href="#slide"/>
+<path d="M134 121L177 118" stroke="#090b0d" stroke-width="2"/>
+<g transform="translate(75 4)">
+<path d="M136 121L115 54L120 48H147L172 118Z" class="part" style="fill:url(#metal)"/>
+<use xlink:href="#foot"/>
+</g></g>
+<text x="1060" y="1532" class="tag">01    /    STEEL</text>
+<text x="1060" y="1564" class="small">Longitudinal tool marks. Keep the</text>
+<text x="1060" y="1589" class="small">silver rub low on the left nose.</text>
+<text x="1060" y="1654" class="tag">02    /    POLYMER</text>
+<text x="1060" y="1686" class="small">Smooth rim around a pebbled field.</text>
+<text x="1060" y="1711" class="small">Polish only the high points.</text>
+<text x="1060" y="1755" class="small">See details.png for both samples.</text>
+</svg>

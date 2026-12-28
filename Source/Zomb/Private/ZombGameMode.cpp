@@ -7,9 +7,11 @@
 #include "GameFramework/Controller.h"
 #include "GameFramework/PawnMovementComponent.h"
 #include "GameFramework/PlayerStart.h"
+#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMemory.h"
 #include "HAL/PlatformTime.h"
 #include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetSystemLibrary.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -38,6 +40,11 @@ AZombGameMode::AZombGameMode()
 void AZombGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
 {
     Super::InitGame(MapName, Options, ErrorMessage);
+#if !WITH_EDITOR
+    // The app has no launch script, so match the scale of ue-mac.sh play here. -dpcvars still wins.
+    if (auto* Scale = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage")))
+        Scale->Set(50, ECVF_SetBySystemSettingsIni);
+#endif
     bProfile = FParse::Param(FCommandLine::Get(), TEXT("ZombProfile"));
     Cathedral = GetWorld()->SpawnActor<AZombCathedral>();
     if (!Cathedral || !Cathedral->Build())
@@ -212,6 +219,15 @@ void AZombGameMode::PauseDrill()
     Profile.Discontinuity();
     bConfirmReset = false;
     UGameplayStatics::SetGamePaused(this, !UGameplayStatics::IsGamePaused(this));
+}
+
+// Escape never drops a running siege. It pauses first, and quits from any screen that says so.
+void AZombGameMode::PressEscape()
+{
+    if (Active())
+        PauseDrill();
+    else
+        UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
 }
 
 void AZombGameMode::ToggleLights()

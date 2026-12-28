@@ -4,18 +4,23 @@
 
 #include "CollisionQueryParams.h"
 #include "CollisionShape.h"
+#include "Components/AudioComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/PlatformMemory.h"
+#include "HAL/PlatformTime.h"
 #include "InputKeyEventArgs.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Pursuit.h"
+#include "Sound/SoundWave.h"
+#include "UObject/UObjectIterator.h"
 #include "ZombCathedral.h"
 #include "ZombGameMode.h"
 #include "ZombPlayer.h"
@@ -526,7 +531,7 @@ private:
     int32 Step = 0;
 };
 
-class FZombFullSiege final : public IAutomationLatentCommand
+class FZombFullSiege : public IAutomationLatentCommand
 {
 public:
     FZombFullSiege(FAutomationTestBase& InTest, uint32 InSeed, bool bInEvade = false)
@@ -585,7 +590,7 @@ public:
         return false;
     }
 
-private:
+protected:
     // The key lands on the next frame.
     bool CheckReset(UWorld* World, AZombGameMode* Mode)
     {
@@ -777,6 +782,133 @@ private:
     bool bLull = false;
     bool bCachePlankFitted = false;
     bool bEnded = false;
+};
+
+// Holds wave one and its lull in real time, reports frame times and memory, then
+// captures both starting weapons and the pause screen. Meant for the packaged app.
+class FZombPackagedWave final : public FZombFullSiege
+{
+public:
+    explicit FZombPackagedWave(FAutomationTestBase& InTest) : FZombFullSiege(InTest, 51) {}
+
+    bool Update() override
+    {
+        auto* World = GameWorld();
+        auto* Mode = World ? World->GetAuthGameMode<AZombGameMode>() : nullptr;
+        auto* Player = World ? Cast<AZombPlayer>(UGameplayStatics::GetPlayerCharacter(World, 0)) : nullptr;
+        if (!Test.TestNotNull(TEXT("Game mode"), Mode) || !Test.TestNotNull(TEXT("Defender"), Player))
+            return true;
+        auto& Controller = *CastChecked<APlayerController>(Player->GetController());
+        const auto& State = Mode->Drill().State();
+        if (Mode->Active() && Mode->Drill().WaveIndex() == 0)
+        {
+            int32 Alive = 0;
+            for (TActorIterator<AZombWalker> It(World); It; ++It, ++Alive)
+                Seen.Add(It->Id());
+            Profile.Tick(FPlatformTime::Seconds(), Alive);
+            Profile.ObserveMemory(FPlatformMemory::GetStats().UsedPhysical);
+            // Sweep the view between shots so the timing covers the whole nave.
+            Player->AddControllerYawInput(World->GetDeltaSeconds() * 20);
+            Defend(*World, *Mode, *Player);
+            return false;
+        }
+        // Let the scene settle, and leave time for each key and capture.
+        if (GetCurrentRunTime() < NextStep)
+            return false;
+        NextStep = GetCurrentRunTime() + 1.5;
+        switch (Step++)
+        {
+        case 0:
+            Mode->CaptureView();
+            break;
+        case 1:
+            Test.TestTrue(TEXT("Opens on the siege"), Mode->Preparing());
+            Tap(Controller, EKeys::Enter);
+            break;
+        case 2:
+            Report(*Mode);
+            Controller.SetControlRotation(FRotator(0, 180, 0));
+            Tap(Controller, EKeys::One);
+            break;
+        case 3:
+            Mode->CaptureView();
+            break;
+        case 4:
+            Tap(Controller, EKeys::Two);
+            break;
+        case 5:
+            Mode->CaptureView();
+            break;
+        case 6:
+            Tap(Controller, EKeys::Escape);
+            break;
+        case 7:
+            Test.TestTrue(TEXT("Escape pauses"), UGameplayStatics::IsGamePaused(World) && !Mode->Preparing());
+            Mode->CaptureView();
+            break;
+        default:
+            Test.TestTrue(TEXT("Survived wave one"), State.Result == Zomb::Outcome::Running);
+            return true;
+        }
+        return false;
+    }
+
+private:
+    void Report(const AZombGameMode& Mode)
+    {
+        Test.TestTrue(TEXT("Reached wave two"), Mode.Active() && Mode.Drill().WaveIndex() == 1);
+        Test.TestEqual(TEXT("All of wave one arrived"), Seen.Num(), 6);
+        int32 Sounds = 0, Playing = 0;
+        for (TObjectIterator<USoundWave> It; It; ++It)
+            Sounds += It->GetPathName().StartsWith(TEXT("/Game/Audio/Drill/"));
+        for (TObjectIterator<UAudioComponent> It; It; ++It)
+            Playing += It->IsPlaying();
+        Test.TestEqual(TEXT("Every sound loaded"), Sounds, static_cast<int32>(Zomb::Cue::Count));
+        Test.TestTrue(TEXT("Sounds are playing"), Playing > 0);
+        Profile.Finish();
+        UE_LOG(LogTemp, Display, TEXT("Zomb packaged wave n=%d p50=%.3f p95=%.3f p99=%.3f ms ")
+            TEXT("max memory=%.1f MiB peak walkers=%d health=%d sounds=%d playing=%d"),
+            static_cast<int32>(Profile.Samples()), Profile.Percentile(50), Profile.Percentile(95),
+            Profile.Percentile(99), Profile.MaxResidentBytes() / 1048576.0, Profile.PeakEnemies(),
+            Mode.Drill().State().Health, Sounds, Playing);
+    }
+
+    Zomb::DrillProfile Profile;
+    double NextStep = 10;
+    int32 Step = 0;
+};
+
+// Leaves a running siege with two presses of Escape. The app closes, so the only
+// verdict in the log is a failure.
+class FZombPackagedQuit final : public IAutomationLatentCommand
+{
+public:
+    explicit FZombPackagedQuit(FAutomationTestBase& InTest) : Test(InTest) {}
+
+    bool Update() override
+    {
+        auto* World = GameWorld();
+        auto* Controller = World ? World->GetFirstPlayerController() : nullptr;
+        if (!Test.TestNotNull(TEXT("Player controller"), Controller))
+            return true;
+        if (GetCurrentRunTime() < 2 * (Step + 1))
+            return false;
+        if (Step == 2)
+            Test.TestTrue(TEXT("The first Escape only pauses"), UGameplayStatics::IsGamePaused(World));
+        if (Step == 4)
+        {
+            Test.AddError(TEXT("Escape did not quit"));
+            return true;
+        }
+        if (Step < 3)
+            Tap(*Controller, Step == 0 ? EKeys::Enter : EKeys::Escape);
+        ++Step;
+        return false;
+    }
+
+private:
+    FAutomationTestBase& Test;
+    int32 Step = 0;
 };
 }
 
@@ -1284,11 +1416,11 @@ public:
             break;
         case 7:
             Test.TestTrue(TEXT("The question does not outlast the pause"), Mode->Active());
-            Press(EKeys::P);
+            Press(EKeys::Escape);
             break;
         case 8:
         case 9:
-            Test.TestTrue(TEXT("Still paused in the same siege"), bPaused && !Mode->Preparing());
+            Test.TestTrue(TEXT("Escape pauses the same siege, and T only asks"), bPaused && !Mode->Preparing());
             Press(EKeys::T);
             break;
         case 10:
@@ -1369,6 +1501,24 @@ bool FZombSiegeSmoke::RunTest(const FString& Parameters)
     for (const uint32 Seed : {1, 7, 51})
         AddCommand(new FZombFullSiege(*this, Seed));
     AddCommand(new FZombFullSiege(*this, 51, true));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZombPackagedWaveSmoke, "Zomb.Packaged.Wave",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FZombPackagedWaveSmoke::RunTest(const FString& Parameters)
+{
+    AddCommand(new FZombPackagedWave(*this));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZombPackagedQuitSmoke, "Zomb.Packaged.Quit",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FZombPackagedQuitSmoke::RunTest(const FString& Parameters)
+{
+    AddCommand(new FZombPackagedQuit(*this));
     return true;
 }
 

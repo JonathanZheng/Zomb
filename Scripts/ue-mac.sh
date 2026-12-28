@@ -43,6 +43,24 @@ case "${1:-check}" in
             exit 1
         fi
         ;;
+    package)
+        app="$HOME/Applications/Zomb.app"
+        if pgrep -f "$app/" >/dev/null; then
+            echo "Quit Zomb before replacing it." >&2
+            exit 1
+        fi
+        # Cooking adds a private token to this file, so always put the original back.
+        out=$(mktemp -d "${TMPDIR:-/tmp}/zomb-package.XXXXXXXX")
+        cp Config/DefaultEngine.ini "$out/"
+        trap 'cp "$out/DefaultEngine.ini" Config/; rm -rf "$out" Saved/Cooked Saved/StagedBuilds' EXIT
+        "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun -project="$project" -platform=Mac \
+            -clientconfig=Development -build -cook -stage -pak -archive -archivedirectory="$out" \
+            -nodebuginfo -nop4 -unattended -utf8output -ubtargs=-MaxParallelActions=1
+        mkdir -p "$HOME/Applications"
+        rm -rf "$app"
+        mv "$out/Mac/Zomb.app" "$app"
+        echo "Packaged $app"
+        ;;
     play)
         # Full resolution is too slow on an M3 for now. The HUD stays sharp at any scale.
         shift
@@ -56,5 +74,5 @@ case "${1:-check}" in
         "$editor" "$project" -game -nosound -log -ZombProfile
         ;;
     editor) "$editor" "$project" ;;
-    *) echo "Usage: [ZOMB_SCALE=percent] $0 check|build|test|play [-ZombWave=1..5] [-ZombSeed=n]|profile|editor" >&2; exit 2 ;;
+    *) echo "Usage: [ZOMB_SCALE=percent] $0 check|build|test|package|play [-ZombWave=1..5] [-ZombSeed=n]|profile|editor" >&2; exit 2 ;;
 esac

@@ -49,6 +49,7 @@ public:
     void RestartDrill();
     void PressReset(); // The T key.
     void PauseDrill();
+    void PressEscape();
     void ToggleLights();
     void HoldBreaker();
     void ReleaseBreaker() { Run.ReleaseBreaker(); }

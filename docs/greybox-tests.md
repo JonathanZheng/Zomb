@@ -61,7 +61,7 @@ Runners first come in wave two and brutes in wave four. Leave sound enabled to h
 
 ## Native fidelity
 
-Use a packaged Development build on the display's highest supported native mode. The defaults request high DPI, desktop fullscreen, FXAA and 100% primary and secondary percentages with dynamic resolution and temporal upsampling disabled. There is no fixed pixel ceiling. Verify the actual display mode, effective settings and pre-reconstruction scene rectangle in a GPU frame capture. The HUD canvas and viewport alone cannot establish internal resolution.
+Use a packaged Development build on the display's highest supported native mode. The defaults request high DPI, desktop fullscreen, FXAA and 100% primary and secondary percentages with dynamic resolution and temporal upsampling disabled. The app from `Scripts/ue-mac.sh package` starts at 50% primary, so launch it with `open ~/Applications/Zomb.app --args -dpcvars=r.ScreenPercentage=100` for native tests. There is no fixed pixel ceiling. Verify the actual display mode, effective settings and pre-reconstruction scene rectangle in a GPU frame capture. The HUD canvas and viewport alone cannot establish internal resolution.
 
 | Measurement | Current status |
 | --- | --- |
@@ -103,7 +103,29 @@ Use separate runs without screenshot capture. Select and record CPU, GPU, memory
 | 100%, `ZOMB_SCALE=100` | Start screen | 19.2 | 52.2 ms | 53.5 ms | 53.8 ms |
 | 100%, `ZOMB_SCALE=100` | Wave five | 22.3 | 43.8 ms | 52.8 ms | 62.1 ms |
 
-These are editor-hosted runs. Mains power, a long warm session and a full crowd of 47 at 50% were not measured. Only `play` lowers the scale. `profile` and the packaged defaults stay at 100%.
+These are editor-hosted runs. Mains power, a long warm session and a full crowd of 47 at 50% were not measured. `play` and the [packaged app](#packaged-app) use 50%. `profile` stays at 100%.
+
+### Packaged app
+
+`Zomb.app` from `Scripts/ue-mac.sh package`, a Development build at the default 50% scale, on an Apple M3 with 16 GB. It ran on screen in the default 3420 × 2146 borderless window with sound on, on battery with Low Power Mode off. No frame cap was set.
+
+A script played this run. It pressed Enter, then aimed, fired and moved for the defender in real time, and turned the view between shots. It held wave one and its lull, 115 s in total, from seed 51. All six attackers arrived and the defender finished with 100 health.
+
+| Frames | Average FPS | p50 | p95 | p99 | Largest memory | Most attackers alive |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 6808 | 59.2 | 16.7 ms | 18.3 ms | 19.2 ms | 3250 MiB | 2 |
+
+These are intervals between game ticks from one run. The memory figure is the process footprint that macOS reports. Later waves, mains power, a long session and presented frame times were not measured in the app.
+
+The container holds every file from the pistol, axe, sound, oak, stone and light folders. The same run found all 19 sounds loaded, with sounds playing. The images show the start screen, the pistol, the axe and the pause screen.
+
+![Four views from the packaged app](packaged/app.png)
+
+To repeat the run, quit Zomb and enter this in Terminal. The result is the `Zomb packaged wave` line in the [app log](../README.md#play-the-app-on-mac). `Zomb.Packaged.Quit` starts a siege, then pauses and quits with Escape.
+
+```sh
+open ~/Applications/Zomb.app --args -ZombSeed=51 "-ExecCmds=Automation RunTests Zomb.Packaged.Wave; Quit"
+```
 
 ### The first 6.5 FPS sample
 

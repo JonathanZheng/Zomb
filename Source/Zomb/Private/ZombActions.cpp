@@ -21,8 +21,9 @@ void AZombGameMode::EquipAxe()
 
 void AZombGameMode::Reload()
 {
-    if (Active())
-        Run.Reload();
+    const auto* Player = Defender();
+    if (Active() && Run.Reload() && Player)
+        PlayCue(Zomb::Cue::Reload, Player->Muzzle(), 0.75f);
 }
 
 float AZombGameMode::SwingPhase() const
@@ -43,6 +44,8 @@ void AZombGameMode::Attack()
     {
         SwingStartUs = State.ElapsedUs;
         bSwingPending = true;
+        if (const auto* Player = Defender())
+            PlayCue(Zomb::Cue::Swing, Player->Muzzle(), 0.7f);
     }
 }
 
@@ -51,6 +54,20 @@ void AZombGameMode::ResolveAttack(bool bAxe)
     const auto* Player = Defender();
     if (!Player)
         return;
+
+    const auto& State = Run.State();
+    const bool bRepairing = State.CarriedPlank >= 0 &&
+        State.Planks[State.CarriedPlank] == Zomb::PlankState::Reserved;
+    if (!bAxe && State.Loaded == 0 && !State.ReloadUntilUs && !bRepairing &&
+        State.ElapsedUs >= State.NextAttackUs)
+    {
+        if (LastDryFireUs < 0 || State.ElapsedUs - LastDryFireUs >= Zomb::Encounter::PistolCooldownUs)
+        {
+            LastDryFireUs = State.ElapsedUs;
+            PlayCue(Zomb::Cue::Click, Player->Muzzle(), 0.76f);
+        }
+        return;
+    }
 
     const FVector Eye = Player->AimOrigin();
     const FVector Aim = Player->GetControlRotation().Vector();
@@ -79,7 +96,17 @@ void AZombGameMode::ResolveAttack(bool bAxe)
     const auto Hit = !Enemy ? Zomb::Hit::Miss :
         Enemy->IsHead(Contact.GetComponent()) ? Zomb::Hit::Head : Zomb::Hit::Body;
     if (bAxe ? Run.SwingAxe(Id) : Run.FirePistol(Id, Hit))
+    {
+        if (!bAxe)
+            PlayCue(Zomb::Cue::Shot, Player->Muzzle(), 0.88f);
+        if (Enemy)
+        {
+            PlayCue(Zomb::Cue::Impact, Contact.ImpactPoint, bAxe ? 0.97f : 0.70f, bAxe ? 0.82f : 1.12f);
+            PlayCue(State.Walkers[Id].Health == 0 ? Zomb::Cue::Death : Zomb::Cue::Hurt,
+                Enemy->GetActorLocation(), 0.75f);
+        }
         SyncActors();
+    }
 }
 
 bool AZombGameMode::DoorClear() const
@@ -145,15 +172,24 @@ void AZombGameMode::Use()
         break;
     case Action::Plank:
         if (Run.PickUp(Selection.Id))
+        {
+            PlayCue(Zomb::Cue::Wood, Cathedral->PlankLocation(Selection.Id), 0.42f, 1.14f);
             RecordPose(TEXT("picked up plank"));
+        }
         break;
     case Action::Breaker:
         if (Run.Claim(Zomb::Cache::Breaker))
+        {
+            PlayCue(Zomb::Cue::Wood, Zomb::World(Zomb::Cathedral().Breaker), 0.40f, 1.2f);
             RecordPose(TEXT("breaker cache"));
+        }
         break;
     case Action::Vestry:
         if (Run.Claim(Zomb::Cache::Vestry))
+        {
+            PlayCue(Zomb::Cue::Wood, Zomb::World(Zomb::Cathedral().Vestry), 0.40f, 1.2f);
             RecordPose(TEXT("vestry cache"));
+        }
         break;
     case Action::None:
         return;
@@ -174,6 +210,7 @@ void AZombGameMode::Drop()
     {
         bRepairHeld = false;
         Cathedral->DropAt(Id, Defender()->Feet());
+        PlayCue(Zomb::Cue::Wood, Cathedral->PlankLocation(Id), 0.56f, 0.96f);
         Cathedral->Sync(Run.State());
         RecordPose(TEXT("dropped plank"));
     }

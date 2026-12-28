@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "DrillAudio.h"
 #include "DrillClock.h"
 #include "DrillProfile.h"
 #include "Encounter.h"
@@ -11,6 +12,9 @@ class APlayerStart;
 class AZombCathedral;
 class AZombPlayer;
 class AZombWalker;
+class UAudioComponent;
+class USoundAttenuation;
+class USoundWave;
 
 UCLASS()
 class AZombGameMode final : public AGameModeBase
@@ -29,6 +33,7 @@ public:
     bool Active() const;
     bool LargeHud() const { return bLargeHud; }
     bool LightsOn() const { return bLights; }
+    bool BellCaption() const;
     bool CanSprint() const { return Run.CanSprint() && !bSwingPending; }
     float SwingPhase() const;
     FString Prompt() const;
@@ -62,6 +67,13 @@ private:
     void ResolveAttack(bool bAxe);
     void RecordPose(const TCHAR* Event) const;
     void SampleProfile(int64 Before);
+    void LoadDrillAudio();
+    USoundWave* Wave(Zomb::Cue Sound) const;
+    void PlayCue(Zomb::Cue Sound, FVector Where, float Volume = 1.f, float Pitch = 1.f) const;
+    void SetPowerAudio();
+    void PlayBell();
+    void PlayBoardChanges(const std::array<int, 2>& Before, const std::array<int, 2>& After, FVector Door);
+    void PlayMovementAudio(const AZombPlayer& Player);
 
     UPROPERTY()
     TObjectPtr<AZombCathedral> Cathedral;
@@ -69,11 +81,21 @@ private:
     TObjectPtr<APlayerStart> StartPoint;
     UPROPERTY()
     TArray<TObjectPtr<AZombWalker>> Walkers;
+    UPROPERTY()
+    TArray<TObjectPtr<USoundWave>> Waves;
+    UPROPERTY()
+    TObjectPtr<USoundAttenuation> SoundSpace;
+    UPROPERTY()
+    TObjectPtr<UAudioComponent> PowerAudio;
 
     Zomb::Encounter Run;
+    Zomb::Footfalls PlayerSteps;
+    std::array<Zomb::Footfalls, Zomb::WalkerCount> EnemySteps;
     Zomb::DrillProfile Profile;
     Zomb::DrillClock Clock;
     int64 SwingStartUs = -1;
+    int64 LastDryFireUs = -1;
+    int64 LastBellUs = -1;
     bool bSwingPending = false;
     bool bStarted = false;
     bool bRepairHeld = false;

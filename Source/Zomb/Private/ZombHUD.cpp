@@ -107,6 +107,11 @@ void AZombHUD::DrawHUD()
     }
 
     bool bHit = false;
+    if (Mode->BellCaption())
+    {
+        Box(CX - 122, 82, 244, 29, Dark);
+        Label(TEXT("BELL  /  WEST APPROACH"), CX - 112, 88, 224, 17, Amber);
+    }
     for (const auto& Enemy : State.Walkers)
         bHit |= Enemy.LastHitUs >= 0 && State.ElapsedUs - Enemy.LastHitUs < 130'000;
     Box(CX - 3, CY - 3, 6, 6, Dark);

@@ -29,4 +29,19 @@
 
 **Download budget.** Drill 1,176,689 bytes. First siege including drill 2,446,480 bytes (2.45 MB). All listed files 6,637,448 bytes (6.64 MB). Sizes and filenames come from the source pages' published media metadata. Audio downloads require owner approval.
 
+The drill source edits are mono 48 kHz PCM in `Art/Audio/Drill`. Their matching SoundWave assets are in `Content/Audio/Drill`. Both use Git LFS. The raw Ogg files were verified against the listed byte counts and are omitted from the repository.
+
+| WAV and SoundWave names | Source file | License |
+| --- | --- | --- |
+| Approach, Lunge, Hurt, Death, Brute | `2110.ogg` (Brute is down-pitched) | CC0 1.0 |
+| StepA, StepB, StepC | `0606.ogg` | CC0 1.0 |
+| Wood | `1588.ogg` | CC0 1.0 |
+| Crack | `1300.ogg` | CC0 1.0 |
+| Shot | `0438.ogg` | CC0 1.0 |
+| Reload, Click | `1988.ogg` | CC0 1.0 |
+| Swing | `1796.ogg` | CC0 1.0 |
+| Impact | `2460.ogg` | CC0 1.0 |
+| Bell | `3446.ogg` | CC0 1.0 |
+| PowerTrip, PowerHum, Scrape | In-house synthesis with FFmpeg | Project original |
+
 **Playtest.** Place board hits and breaks at the actual entrance and mirror the breach with a directional caption. Check that players identify west versus side gate from the nave, gallery and both stairs. When weather is added, duck rain and drips under the runner gasp and bell, and verify both cues stay recognizable during combat. Check muted play with directional captions and shape-coded breach and power cues.

@@ -150,16 +150,20 @@ Zomb::Target AZombWalker::Pursue(const Zomb::Encounter& Run, const Zomb::Routes&
     }
     else if (Now >= ReplanUs || FVector::Dist2D(Here, Destination) < 22)
     {
-        const auto Route = [&](float Radius)
-        {
-            return Zomb::World(Paths.Next(Zomb::Position(Here), Zomb::Position(PlayerFeet),
-                [this, Radius](auto A, auto B) { return ClearPath(*GetWorld(), A, B, Radius); }));
-        };
-        Destination = Route(Zomb::Stats(Enemy.Kind).Radius - 1);
-        // A defender against a wall can stand closer to it than a brute.
-        // Retry with the defender's clearance if no route reaches that endpoint.
-        if (Destination == Here && Enemy.Kind == Zomb::EnemyKind::Brute)
-            Destination = Route(Zomb::Stats(Zomb::EnemyKind::Walker).Radius - 1);
+        const float Radius = Zomb::Stats(Enemy.Kind).Radius - 1;
+        // A defender against a wall may not fit the brute's sweep. Use
+        // player clearance on links to that endpoint only. Sweeping out
+        // of an initial overlap need not give the same result as sweeping in.
+        const bool bTightGoal = Enemy.Kind == Zomb::EnemyKind::Brute &&
+            GetWorld()->OverlapAnyTestByObjectType(PlayerFeet + FVector(0, 0, Zomb::ProbeLift),
+                FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic),
+                FCollisionShape::MakeCapsule(Radius, Zomb::ProbeHalfHeight));
+        Destination = Zomb::World(Paths.Next(Zomb::Position(Here), Zomb::Position(PlayerFeet),
+            [&](auto A, auto B)
+            {
+                const bool bEndpoint = bTightGoal && (Zomb::World(A) == PlayerFeet || Zomb::World(B) == PlayerFeet);
+                return ClearPath(*GetWorld(), A, B, bEndpoint ? Zomb::Stats(Zomb::EnemyKind::Walker).Radius - 1 : Radius);
+            }));
         ReplanUs = Now + 160'000;
     }
 

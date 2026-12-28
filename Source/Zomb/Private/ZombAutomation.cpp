@@ -316,7 +316,12 @@ bool FZombWorldSmoke::RunTest(const FString& Parameters)
     Heavy->Assemble(*Mode->Scene(), 0, Zomb::EnemyKind::Brute);
     Zomb::Encounter WallRun;
     WallRun.Restart({Zomb::Spawn(Zomb::Entrance::West, Zomb::EnemyKind::Brute)});
-    Heavy->Pursue(WallRun, Zomb::Routes(Plan), {900, -445, 0}, 0);
+    const FVector WallGoal(900, -445, 0);
+    TestFalse(TEXT("Too tight for brute"), AZombWalker::ClearPath(*World,
+        Zomb::Position(Heavy->Feet()), Zomb::Position(WallGoal)));
+    TestTrue(TEXT("Room for player"), AZombWalker::ClearPath(*World,
+        Zomb::Position(Heavy->Feet()), Zomb::Position(WallGoal), 33));
+    Heavy->Pursue(WallRun, Zomb::Routes(Plan), WallGoal, 0);
     TestTrue(TEXT("Pursue player against wall"), Heavy->ConsumeMovementInputVector().Y < 0);
     Heavy->Destroy();
 

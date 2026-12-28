@@ -9,12 +9,14 @@ namespace Zomb
 // Passed needs a completed repair. Held survives the cutoff without one, behind at
 // least one standing board.
 enum class Outcome { Running, Passed, Held, Failed, Dead };
-enum class Weapon { Pistol, Axe };
+enum class Weapon { Pistol, Axe, Shotgun };
 enum class Cache { Breaker, Vestry };
 enum class Hit { Miss, Body, Head };
 enum class PlankState { Stored, Staged, Carried, Dropped, Reserved, Used };
 enum class Target { None, Board, Player };
 inline constexpr std::size_t WalkerCount = 6;
+inline constexpr std::size_t PelletCount = 8;
+using Pellets = std::array<int, PelletCount>; // The walker each pellet hits, or -1.
 
 struct Windup
 {
@@ -57,7 +59,10 @@ struct EncounterState
     int Loaded = 12;
     int Reserve = 24;
     std::int64_t NextAttackUs = 0;
-    std::int64_t ReloadUntilUs = 0; // Zero outside a reload.
+    std::int64_t ReloadUntilUs = 0; // Zero outside a reload. The shotgun sets it per shell.
+    bool HasShotgun = false;
+    int Shells = 0; // In the tube.
+    int ShellReserve = 0; // Can be collected before the shotgun.
 
     // IDs 0 to 1 west, 2 to 3 breaker, 4 to 5 vestry. The caller tracks world positions.
     std::array<PlankState, 6> Planks{PlankState::Staged, PlankState::Staged};
@@ -75,6 +80,8 @@ public:
     static constexpr std::int64_t PistolCooldownUs = 250'000;
     static constexpr std::int64_t AxeCooldownUs = 800'000;
     static constexpr std::int64_t ReloadDurationUs = 1'500'000;
+    static constexpr std::int64_t PumpCooldownUs = 900'000;
+    static constexpr std::int64_t ShellDurationUs = 600'000;
     static constexpr std::int64_t WalkerCooldownUs = 1'000'000;
     static constexpr std::int64_t WindupUs = 500'000;
     using Targets = std::array<Target, WalkerCount>;
@@ -97,7 +104,9 @@ public:
     // rounds. Release a repair before firing. Player attacks share a cooldown.
     bool Equip(Weapon Choice);
     bool FirePistol(int WalkerId, Hit Contact); // Use -1 for a miss.
-    bool Reload(); // Starts a timed magazine reload.
+    // Requires empty hands. Firing stops a shell reload and keeps loaded shells.
+    bool FireShotgun(const Pellets& WalkerIds);
+    bool Reload(); // Starts a timed magazine reload, or loads shells one by one.
     bool SwingAxe(int WalkerId); // -1 for a miss. Requires empty hands.
     bool CanWalkerAttack(int WalkerId) const;
     // Damage to the remaining board or the player immediately releases the
@@ -106,7 +115,11 @@ public:
     bool AttackPlayer(int WalkerId);
     bool DamagePlayer(int Amount);
 
-    // A claim stages both planks and adds pistol ammo once, even while carrying.
+    // Taken once, with a full tube. Equips it unless a plank fills both hands.
+    bool TakeShotgun();
+
+    // A claim works once, even while carrying. It stages both planks, adds rounds
+    // and shells, and applies the dressing. Health above the cap is lost.
     // Only staged or dropped planks can be picked up. Drop cancels work.
     bool Claim(Cache Which);
     bool Claimed(Cache Which) const;
@@ -123,6 +136,8 @@ private:
     void ResolveContacts();
     void RecordAttack(int WalkerId, bool LowStrike);
     void CompleteRepair();
+    void LoadShells();
+    bool CanLoadShell() const;
     bool LiveWalker(int WalkerId) const;
     void HitWalker(int WalkerId, int Damage);
     void CancelRepair();

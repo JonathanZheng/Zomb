@@ -48,28 +48,43 @@ void AZombHUD::DrawHUD()
 
     const auto& Drill = Mode->Drill();
     const auto& State = Drill.State();
-    const bool bOpen = Drill.Breached();
-    const bool bSideOpen = Drill.Breached(Zomb::Entrance::Side);
-    const bool bLull = State.ElapsedUs >= Zomb::Encounter::AssaultUs;
+    const bool bLull = Drill.Lull();
+    const int32 Wave = Drill.WaveIndex();
+    const int32 LastWave = static_cast<int32>(Zomb::Waves.size()) - 1;
     const bool bEnded = State.Result != Zomb::Outcome::Running;
     const bool bPaused = UGameplayStatics::IsGamePaused(this);
 
-    Box(26, 24, 248, 77, Dark);
-    Label(bOpen ? TEXT("WEST   /   BREACHED") : TEXT("WEST   /   BOARDED"),
-        39, 36, 222, 24, bOpen ? Red : Chalk);
-    for (int32 I = 0; I < 2; ++I)
+    // One panel per entrance. The words carry the state without the colours.
+    const Zomb::Entrance Doors[] = {Zomb::Entrance::West, Zomb::Entrance::Side};
+    for (int32 Row = 0; Row < 2; ++Row)
     {
-        Box(43 + 111 * I, 73, 103, 8, FLinearColor(0.19f, 0.22f, 0.24f));
-        Box(43 + 111 * I, 73, 103 * State.Boards[I] / 60.f, 8, Amber);
+        const auto Door = Doors[Row];
+        const auto Status = Drill.Status(Door);
+        const float Top = 24 + 84.f * Row;
+        const FLinearColor Shade = Status == Zomb::DoorStatus::Breached ? Red :
+            Status == Zomb::DoorStatus::Attacked ? Amber : Chalk;
+        Box(26, Top, 268, 77, Dark);
+        if (Status != Zomb::DoorStatus::Boarded)
+            Box(26, Top, 5, 77, Shade);
+        Label(FString::Printf(TEXT("%s   /   %s"), Row == 0 ? TEXT("WEST DOORS") : TEXT("SIDE GATE"),
+            Status == Zomb::DoorStatus::Breached ? TEXT("BREACHED") :
+            Status == Zomb::DoorStatus::Attacked ? TEXT("UNDER ATTACK") : TEXT("BOARDED")),
+            39, Top + 11, 242, 21, Shade);
+        for (int32 I = 0; I < 2; ++I)
+        {
+            Box(43 + 78 * I, Top + 51, 72, 8, FLinearColor(0.19f, 0.22f, 0.24f));
+            Box(43 + 78 * I, Top + 51, 72 * State.BoardsAt(Door)[I] / 60.f, 8, Amber);
+        }
+        Label(Mode->Bearing(Door), 205, Top + 46, 76, 17, Muted);
     }
-    if (bSideOpen)
-    {
-        Box(26, 108, 248, 44, Dark);
-        Label(TEXT("SIDE GATE   /   BREACHED"), 39, 119, 222, 21, Red);
-    }
+    // Round up, so the count reaches zero as the bell rings.
+    const auto NextUs = Wave * Zomb::Encounter::WaveUs + (bLull ? Zomb::Encounter::WaveUs : Zomb::Encounter::AssaultUs);
+    const int32 Left = static_cast<int32>((NextUs - State.ElapsedUs + 999'999) / 1'000'000);
     Box(CX - 157, 24, 314, 51, Dark);
-    Label(FString::Printf(TEXT("%s    %05.1f / 115 s"), bLull ? TEXT("LULL") : TEXT("WAVE  1"),
-        State.ElapsedUs / 1e6), CX - 140, 37, 280, 25, Chalk);
+    Label(State.Result == Zomb::Outcome::Dawn ? FString(TEXT("DAWN")) :
+        bLull ? FString::Printf(TEXT("LULL   /   WAVE %d IN %d s"), Wave + 2, Left) :
+        FString::Printf(TEXT("WAVE %d OF %d   /   %s %d s"), Wave + 1, LastWave + 1,
+            Wave == LastWave ? TEXT("DAWN IN") : TEXT("LULL IN"), Left), CX - 143, 38, 286, 23, Chalk);
     Box(Width - 241, 24, 215, 77, Dark);
     Label(FString::Printf(TEXT("%d   HEALTH"), State.Health), Width - 229, 34, 191, 26,
         State.Health <= 30 ? Red : Chalk);
@@ -78,27 +93,27 @@ void AZombHUD::DrawHUD()
 
     if (Mode->Preparing() || bPaused || bEnded)
     {
-        const bool bHeld = State.Result == Zomb::Outcome::Held;
-        const bool bSuccess = bHeld || State.Result == Zomb::Outcome::Passed;
+        const bool bSuccess = State.Result == Zomb::Outcome::Dawn;
         const float Top = bEnded ? CY - 90 : Height - 264;
         Box(CX - 356, Top, 712, bEnded ? 180 : 234, Dark);
         Box(CX - 356, Top, 5, bEnded ? 180 : 234, bEnded ? (bSuccess ? Green : Red) : Amber);
         if (bEnded)
         {
-            const FString Title = bHeld ? TEXT("West doors held") :
-                bSuccess ? TEXT("Board refitted") :
-                State.Result == Zomb::Outcome::Dead ? TEXT("Overrun") : TEXT("Repair window closed");
-            Label(Title, CX - 310, Top + 24, 620, 35, Chalk);
-            Label(bHeld ? FString(TEXT("No repair needed")) :
-                State.FirstRepairUs >= 0 ? FString::Printf(TEXT("First repair at %.3f s"), State.FirstRepairUs / 1e6) :
-                FString(TEXT("No board fitted")), CX - 310, Top + 74, 620, 23, Muted);
-            Label(TEXT("T    /    Reset drill"), CX - 300, Top + 124, 600, 24, Amber);
+            int32 Fallen = 0;
+            for (const auto& Enemy : State.Walkers)
+                Fallen += Enemy.LastHitUs >= 0 && Enemy.Health == 0;
+            Label(bSuccess ? TEXT("Dawn. You held the cathedral") : TEXT("Overrun"), CX - 310, Top + 24, 620, 35, Chalk);
+            const FString Kills = FString::Printf(TEXT("%d infected killed"), Fallen);
+            Label(bSuccess ? FString::Printf(TEXT("%s, %d health left"), *Kills, State.Health) :
+                FString::Printf(TEXT("%s. You fell in wave %d of %d"), *Kills, Wave + 1, LastWave + 1),
+                CX - 310, Top + 74, 620, 23, Muted);
+            Label(TEXT("T    /    Start again"), CX - 300, Top + 124, 600, 24, Amber);
         }
         else
         {
-            Label(bPaused ? TEXT("Drill paused") : TEXT("Defend the west doors"),
+            Label(bPaused ? TEXT("Siege paused") : TEXT("Hold the cathedral until dawn"),
                 CX - 320, Top + 17, 640, 34, Chalk);
-            Label(TEXT("Hold the west doors. Refit a board if they break. Survive until 115 s."),
+            Label(TEXT("Five waves. They come to the west doors first, then to the side gate behind you as well."),
                 CX - 332, Top + 62, 664, 23, Chalk);
             Label(TEXT("WASD  Move      Shift  Sprint      Mouse  Aim      Left click  Attack"),
                 CX - 330, Top + 100, 660, 20, Muted);
@@ -106,17 +121,23 @@ void AZombHUD::DrawHUD()
                 CX - 330, Top + 128, 660, 20, Muted);
             Label(TEXT("L  Lights      H  HUD size      P  Pause      T  Reset"),
                 CX - 330, Top + 156, 660, 20, Muted);
-            Label(bPaused ? TEXT("P    /    Resume") : TEXT("ENTER    /    Begin assault"),
+            Label(bPaused ? TEXT("P    /    Resume") : TEXT("ENTER    /    Begin the siege"),
                 CX - 320, Top + 192, 640, 24, Amber);
         }
         return;
     }
 
     bool bHit = false;
-    if (Mode->BellCaption())
+    if (const FString Bell = Mode->BellCaption(); !Bell.IsEmpty())
     {
-        Box(CX - 122, 82, 244, 29, Dark);
-        Label(TEXT("BELL  /  INCOMING WALKERS"), CX - 112, 88, 224, 17, Amber);
+        Box(CX - 190, 82, 380, 34, Dark);
+        Label(Bell, CX - 178, 89, 356, 20, Amber);
+    }
+    if (const FString Breach = Mode->BreachCaption(); !Breach.IsEmpty())
+    {
+        Box(CX - 230, 123, 460, 44, Dark);
+        Box(CX - 230, 123, 5, 44, Red);
+        Label(Breach, CX - 214, 132, 428, 26, Red);
     }
     for (const auto& Enemy : State.Walkers)
         bHit |= Enemy.LastHitUs >= 0 && State.ElapsedUs - Enemy.LastHitUs < 130'000;
@@ -149,10 +170,13 @@ void AZombHUD::DrawHUD()
         if (State.RepairUs > 0)
             Box(CX - 210, CY + 126, 420.f * State.RepairUs / Zomb::Encounter::RepairDurationUs, 5, Green);
     }
-    const bool bRepaired = State.FirstRepairUs >= 0;
+    const bool bWestOpen = Drill.Breached(), bSideOpen = Drill.Breached(Zomb::Entrance::Side);
+    const bool bWestGap = State.Boards[0] == 0, bSideGap = State.SideBoards[0] == 0;
     Box(CX - 233, Height - 76, 466, 50, Dark);
-    Label(bRepaired ? TEXT("Board fitted    /    Survive until 115 s") :
-        (bOpen || bSideOpen) ? TEXT("Clear the breach and fit a plank") :
-        State.Boards[0] == 0 ? TEXT("Take a plank and replace the board") : TEXT("Hold west until a board breaks"),
-        CX - 213, Height - 63, 426, 24, bRepaired ? Green : Amber);
+    Label(bWestOpen && bSideOpen ? TEXT("Both entrances are open. Clear one and fit a plank") :
+        bWestOpen ? TEXT("Clear the west doors and fit a plank") :
+        bSideOpen ? TEXT("Clear the side gate and fit a plank") :
+        bWestGap ? TEXT("Take a plank and refit the west doors") :
+        bSideGap ? TEXT("Take a plank and refit the side gate") : TEXT("Hold both entrances until dawn"),
+        CX - 213, Height - 63, 426, 24, bWestGap || bSideGap ? Amber : Green);
 }

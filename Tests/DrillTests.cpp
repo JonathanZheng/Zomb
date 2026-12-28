@@ -265,14 +265,21 @@ void CheckFrameBoundaries()
                 Run.Advance(Clock.Tick(1e-6f, 1e-6));
             for (int I = 0; I < Fps * 3; ++I)
                 Run.Advance(Clock.Tick(Step, Seconds), {true, true, true, false});
-            REQUIRE(Run.State().ElapsedUs == 115'000'000);
-            REQUIRE(Run.State().Result == (LateUs ? Outcome::Failed : Outcome::Passed));
+            // Frame boundaries land on the second bell and on dawn without drift.
+            const auto& State = Run.State();
+            REQUIRE(State.ElapsedUs == Encounter::WaveUs + LateUs && State.FirstRepairUs == State.ElapsedUs);
+            REQUIRE(Run.WaveIndex() == 1 && State.Walkers[6].Spawned && State.Result == Outcome::Running);
+            for (int I = 0; I < Fps * 435 - 1; ++I)
+                Run.Advance(Clock.Tick(Step, Seconds));
+            REQUIRE(State.Result == Outcome::Running);
+            Run.Advance(Clock.Tick(Step, Seconds));
+            REQUIRE(State.Result == Outcome::Dawn && State.ElapsedUs == Encounter::DawnUs);
         }
     }
     DrillClock Clock;
     REQUIRE(Clock.Tick(0.f, 0.02) == 0);
     REQUIRE(Clock.Tick(0.125f, 0.25) == 125'000);
-    std::puts("Clock: exact and 1 us late starts at 24, 30, 60, 90, 120, 144 and 240 Hz passed");
+    std::puts("Clock: exact and 1 us late repairs, the second bell and dawn at 24, 30, 60, 90, 120, 144 and 240 Hz passed");
 }
 
 void CheckProfile()
@@ -309,7 +316,7 @@ void CheckBothEntrances()
     const SpawnPlan Plan{Entrance::West, Entrance::Side, Entrance::West, Entrance::Side,
                          Entrance::West, Entrance::Side};
     Run.Restart(Plan);
-    for (std::size_t I = 0; I < Plan.size(); ++I)
+    for (std::size_t I = 0; I < 6; ++I)
     {
         REQUIRE(State.Walkers[I].Door == Plan[I].Door);
         REQUIRE(State.Walkers[I].Lane == static_cast<int>((I / 2) % 2));
@@ -420,13 +427,13 @@ void CheckDoor()
     REQUIRE(State.Health == 100 && State.Boards[0] == 60 && Enemy.Tell.DueUs == 999'999);
 }
 
-void CheckCutoffContacts()
+void CheckDawnContacts()
 {
     const Point Player{180, 0, 0}, Attacker{265, 0, 0};
     REQUIRE(Distance(Player, Attacker) <= 96);
     const Conditions Working{true, InRepairRange(Player), !OccupiesDoor(Attacker), false};
     const Encounter::Targets Contact{Target::Player};
-    const auto Cutoff = Encounter::CutoffUs;
+    const auto Dawn = Encounter::DawnUs;
     for (int FrameUs : {10'000, 16'667})
     {
         // The same tell spans either 50 exact frames or 30 frames with overshoot.
@@ -437,33 +444,33 @@ void CheckCutoffContacts()
             Run.Advance(8'000'000, {}, {Target::Board, Target::Board});
             REQUIRE(Run.Breached() && State.Walkers[0].LowStrike);
             REQUIRE(Run.DamagePlayer(90) && Run.PickUp(0));
-            Run.Advance(112'000'000 - State.ElapsedUs);
+            Run.Advance(Dawn - 3'000'000 - State.ElapsedUs);
             Run.Advance(2'500'000 + OffsetUs, Working);
-            REQUIRE(State.Health == 10 && State.ElapsedUs == 114'500'000 + OffsetUs);
+            REQUIRE(State.Health == 10 && State.ElapsedUs == Dawn - 500'000 + OffsetUs);
             REQUIRE(State.Planks[0] == PlankState::Reserved);
             Run.Advance(FrameUs, Working, Contact);
-            REQUIRE(State.Walkers[0].Tell.DueUs == Cutoff + OffsetUs);
+            REQUIRE(State.Walkers[0].Tell.DueUs == Dawn + OffsetUs);
             while (State.Result == Outcome::Running)
                 Run.Advance(FrameUs, Working, Contact);
 
             if (OffsetUs <= 0)
             {
                 REQUIRE(State.Result == Outcome::Dead && State.Health == 0);
-                REQUIRE(State.ElapsedUs == Cutoff + OffsetUs && State.LastDamageUs == State.ElapsedUs);
+                REQUIRE(State.ElapsedUs == Dawn + OffsetUs && State.LastDamageUs == State.ElapsedUs);
                 REQUIRE(State.FirstRepairUs == -1 && State.RepairUs == 0 && Run.Breached());
                 REQUIRE(State.Planks[0] == PlankState::Carried && State.CarriedPlank == 0);
             }
             else
             {
-                REQUIRE(State.Result == Outcome::Passed && State.Health == 10);
-                REQUIRE(State.ElapsedUs == Cutoff && State.FirstRepairUs == Cutoff);
+                REQUIRE(State.Result == Outcome::Dawn && State.Health == 10);
+                REQUIRE(State.ElapsedUs == Dawn && State.FirstRepairUs == Dawn);
                 REQUIRE(State.Planks[0] == PlankState::Used && !Run.Breached());
             }
         }
     }
 
-    // The last board or the last health can also fall on the cutoff. Damage
-    // resolves first, so neither run counts as a held entrance.
+    // The last board or the last health can also fall at dawn. Damage resolves
+    // first, and a breach at dawn is still a win.
     for (int FrameUs : {10'000, 16'667})
     {
         for (int OffsetUs : {-1, 0, 1})
@@ -476,11 +483,10 @@ void CheckCutoffContacts()
                 Run.Advance(1'000'000);
                 REQUIRE(Run.AttackBoard(0) && State.Boards[0] == 0 && State.Boards[1] == 10);
                 REQUIRE(Run.DamagePlayer(90));
-                Run.Advance(114'500'000 + OffsetUs - State.ElapsedUs);
+                Run.Advance(Dawn - 500'000 + OffsetUs - State.ElapsedUs);
                 while (State.Result == Outcome::Running)
                     Run.Advance(FrameUs, {}, {Aim});
-                REQUIRE(State.Result == (OffsetUs > 0 ? Outcome::Held :
-                    Aim == Target::Board ? Outcome::Failed : Outcome::Dead));
+                REQUIRE(State.Result == (OffsetUs > 0 || Aim == Target::Board ? Outcome::Dawn : Outcome::Dead));
                 REQUIRE(Run.Breached() == (OffsetUs <= 0 && Aim == Target::Board));
                 REQUIRE(State.Health == (OffsetUs <= 0 && Aim == Target::Player ? 0 : 10));
                 REQUIRE(State.FirstRepairUs == -1);
@@ -496,19 +502,19 @@ void CheckCutoffContacts()
         const auto& State = Run.State();
         Run.Advance(8'000'000, {}, {Target::Board, Target::Board});
         REQUIRE(Run.PickUp(0));
-        Run.Advance(112'000'000 - LeadUs - State.ElapsedUs);
+        Run.Advance(Dawn - 3'000'000 - LeadUs - State.ElapsedUs);
         Run.Advance(2'500'000 + LeadUs, Working);
         Run.Advance(600'000, Working, Contact);
-        REQUIRE(State.Health == 90 && State.LastDamageUs == Cutoff && State.ElapsedUs == Cutoff);
-        REQUIRE(State.Result == (LeadUs ? Outcome::Passed : Outcome::Failed));
-        REQUIRE(State.FirstRepairUs == (LeadUs ? Cutoff - 1 : -1));
+        REQUIRE(State.Health == 90 && State.LastDamageUs == Dawn && State.ElapsedUs == Dawn);
+        REQUIRE(State.Result == Outcome::Dawn);
+        REQUIRE(State.FirstRepairUs == (LeadUs ? Dawn - 1 : -1));
         REQUIRE(State.Planks[0] == (LeadUs ? PlankState::Used : PlankState::Carried));
     }
-    std::puts("Contacts: impacts at 115 s +/- 1 us, exact and straddling frames, damage before tied repair and scoring passed");
+    std::puts("Contacts: impacts at dawn +/- 1 us, exact and straddling frames, damage before tied repair and dawn passed");
 }
 
-// The two cases from play. A good shot stops the wave on arrival, or a late
-// one leaves the outer board damaged. E is held at a clear door in both.
+// Two ways through wave one. A good shot stops it on arrival, or a late one
+// leaves the outer board damaged. E is held at a clear door in both.
 void CheckHeldDrill(int DamageHits)
 {
     Encounter Run;
@@ -527,14 +533,14 @@ void CheckHeldDrill(int DamageHits)
         Run.Advance(0); // Release E to fire.
         REQUIRE(Run.FirePistol(Id, Hit::Head));
     }
-    while (State.Result == Outcome::Running)
-        Run.Advance(16'667, Use);
-    REQUIRE(State.Result == Outcome::Held && State.ElapsedUs == Encounter::CutoffUs);
+    Run.Advance(Encounter::WaveUs - State.ElapsedUs, Use);
+    REQUIRE(State.Result == Outcome::Running && Run.WaveIndex() == 1);
     REQUIRE(State.Boards[0] == 60 - 10 * DamageHits && State.Boards[1] == 60 && State.Health == 100);
     REQUIRE(State.FirstRepairUs == -1 && State.Planks[0] == PlankState::Carried);
 }
 
-void CheckDrill(std::int64_t StartUs, bool ShouldPass)
+// The breach, retreat and return of wave one, with the repair starting at StartUs.
+void CheckDrill(std::int64_t StartUs)
 {
     Encounter Run;
     const auto& State = Run.State();
@@ -554,15 +560,11 @@ void CheckDrill(std::int64_t StartUs, bool ShouldPass)
 
     const Point West{130, 0, 0};
     Run.Advance(StartUs - State.ElapsedUs);
-    // The final frame crosses the deadline. Never grant time past the edge.
     const Conditions Use{true, InRepairRange(West), !OccupiesDoor({420, 0, 0}), false};
-    for (int Frame = 0; State.Result == Outcome::Running && Frame < 1200; ++Frame)
+    while (State.FirstRepairUs < 0 && State.ElapsedUs < StartUs + 4'000'000)
         Run.Advance(16'667, Use);
-    REQUIRE(State.ElapsedUs == Encounter::CutoffUs);
-    REQUIRE(State.Result == (ShouldPass ? Outcome::Passed : Outcome::Failed));
-    REQUIRE(State.FirstRepairUs == (ShouldPass ? StartUs + Encounter::RepairDurationUs : -1));
-    REQUIRE(State.Planks[2] == (ShouldPass ? PlankState::Used : PlankState::Carried));
-    REQUIRE(ShouldPass != Run.Breached());
+    REQUIRE(State.Result == Outcome::Running && State.FirstRepairUs == StartUs + Encounter::RepairDurationUs);
+    REQUIRE(State.Planks[2] == PlankState::Used && !Run.Breached());
     Run.Restart();
     REQUIRE(State.ElapsedUs == 0 && State.Health == 100 && State.Boards[0] == 60 && State.Boards[1] == 60);
 }
@@ -574,13 +576,13 @@ int main()
     CheckProfile();
     CheckDoor();
     CheckBothEntrances();
-    CheckCutoffContacts();
+    CheckDawnContacts();
     CheckSpecials();
     CheckRoutes();
     CheckHeldDrill(0);
     CheckHeldDrill(5);
-    CheckDrill(97'000'000, true);
-    CheckDrill(112'000'000, true);
-    CheckDrill(112'000'001, false);
-    std::puts("Drill: contact, breach, supplies, repair at 100 s / 115 s / late, held entrance, reset passed");
+    CheckDrill(97'000'000);
+    CheckDrill(112'000'000);
+    CheckDrill(114'000'000); // Works on through the second bell.
+    std::puts("Drill: contact, breach, supplies, repair before, on and across the second bell, reset passed");
 }

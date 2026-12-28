@@ -43,7 +43,7 @@ case "${1:-check}" in
             exit 1
         fi
         ;;
-    play) "$editor" "$project" -game -log ;;
+    play) shift; "$editor" "$project" -game -log "$@" ;;
     profile)
         # Power settings can affect GPU clocks during a profile.
         if pmset -g | grep -Eq '^[[:space:]]*lowpowermode[[:space:]]+1[[:space:]]*$'; then
@@ -52,5 +52,5 @@ case "${1:-check}" in
         "$editor" "$project" -game -nosound -log -ZombProfile
         ;;
     editor) "$editor" "$project" ;;
-    *) echo "Usage: $0 check|build|test|play|profile|editor" >&2; exit 2 ;;
+    *) echo "Usage: $0 check|build|test|play [-ZombWave=1..5] [-ZombSeed=n]|profile|editor" >&2; exit 2 ;;
 esac

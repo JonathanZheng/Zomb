@@ -15,5 +15,6 @@ compile() {
 }
 
 compile encounter Tests/EncounterTests.cpp "$src/Encounter.cpp" "$@"
+compile siege Tests/SiegeTests.cpp "$src/Encounter.cpp" "$@"
 compile layout Tests/LayoutTests.cpp "$src/CathedralLayout.cpp" "$@"
 compile drill Tests/DrillTests.cpp "$src/CathedralLayout.cpp" "$src/Encounter.cpp" "$src/Pursuit.cpp" "$@"

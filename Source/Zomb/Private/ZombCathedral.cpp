@@ -22,6 +22,8 @@ const FColor IronColor(54, 67, 75);
 // Emission of the visible sources, as a multiple of their tint.
 constexpr float BulbGlow = 7;
 constexpr float LanternGlow = 2;
+constexpr float NightGlow = 0.15f;
+constexpr float DawnGlow = 1.1f;
 const FLinearColor NightColor(0.42f, 0.62f, 1.f);
 
 // Lanterns run brightly on mains power and drop to a battery in an outage.
@@ -36,7 +38,7 @@ float SurfaceGlow(Zomb::Surface Kind)
     {
     case Surface::Bulb:    return BulbGlow;
     case Surface::Lantern: return LanternGlow;
-    case Surface::Window:  return 0.15f;
+    case Surface::Window:  return NightGlow;
     case Surface::Nosing:  return 0.05f; // Photoluminescent strips.
     default:               return 0;
     }
@@ -181,6 +183,8 @@ bool AZombCathedral::Build()
                 Batch->SetMaterial(0, Glow(SurfaceTint(Item.Kind), Strength));
                 if (Item.Kind == Surface::Bulb)
                     Bulbs = CastChecked<UMaterialInstanceDynamic>(Batch->GetMaterial(0));
+                if (Item.Kind == Surface::Window)
+                    Panes = CastChecked<UMaterialInstanceDynamic>(Batch->GetMaterial(0));
                 if (Item.Kind == Surface::Lantern)
                     LanternGlass = CastChecked<UMaterialInstanceDynamic>(Batch->GetMaterial(0));
             }
@@ -496,6 +500,13 @@ void AZombCathedral::SetWorkLights(bool bEnabled)
     LanternGlass->SetScalarParameterValue(TEXT("Glow"), bEnabled ? LanternGlow : BatteryGlow);
     for (auto& Light : OutageLights)
         Light->SetVisibility(!bEnabled);
+}
+
+void AZombCathedral::SetDawn(bool bEnabled)
+{
+    Panes->SetVectorParameterValue(TEXT("Color"), bEnabled ? FLinearColor(1.f, 0.42f, 0.14f) :
+        FLinearColor::FromSRGBColor(SurfaceTint(Zomb::Surface::Window)));
+    Panes->SetScalarParameterValue(TEXT("Glow"), bEnabled ? DawnGlow : NightGlow);
 }
 
 void AZombCathedral::Sync(const Zomb::EncounterState& State)

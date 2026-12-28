@@ -133,10 +133,16 @@ void AZombGameMode::SetPowerAudio()
     }
 }
 
-void AZombGameMode::PlayBell()
+// One toll over each entrance under threat. The side gate's bell is lower.
+void AZombGameMode::PlayBell(Zomb::Arrivals Coming)
 {
     LastBellUs = Run.State().ElapsedUs;
-    PlayCue(Cue::Bell, Zomb::World(Zomb::Cathedral().WestDoor) + FVector(0, 0, 880), 0.9f);
+    Announced = Coming;
+    const auto& Plan = Zomb::Cathedral();
+    if (Coming.West)
+        PlayCue(Cue::Bell, Zomb::World(Plan.WestDoor) + FVector(0, 0, 880), 0.9f);
+    if (Coming.Side)
+        PlayCue(Cue::Bell, Zomb::World(Plan.SideGate) + FVector(0, 0, 880), 0.9f, 0.8f);
 }
 
 void AZombGameMode::PlayBoardChange(Zomb::Entrance Entrance, std::size_t Index,

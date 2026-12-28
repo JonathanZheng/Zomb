@@ -8,6 +8,10 @@ namespace Zomb
 namespace
 {
 constexpr int EncounterMagazineSize = 12;
+constexpr int EncounterTubeSize = 4;
+constexpr int EncounterPelletDamage = 15;
+constexpr int EncounterFullHealth = 100;
+constexpr int EncounterDressing = 30;
 
 // Public IDs are signed to support -1. Only index an array after validation.
 constexpr std::size_t EncounterSlot(int Id)
@@ -174,7 +178,9 @@ void Encounter::Advance(std::int64_t DeltaUs, Conditions Input, const Targets& I
         }
     }
 
-    if (Run.ReloadUntilUs && Run.ElapsedUs >= Run.ReloadUntilUs)
+    if (Run.Equipped == Weapon::Shotgun)
+        LoadShells();
+    else if (Run.ReloadUntilUs && Run.ElapsedUs >= Run.ReloadUntilUs)
     {
         const int Rounds = (std::min)(Run.Reserve, EncounterMagazineSize - Run.Loaded);
         Run.Loaded += Rounds;
@@ -208,7 +214,8 @@ bool Encounter::CanSprint() const
 
 bool Encounter::Equip(Weapon Choice)
 {
-    if (Run.Result != Outcome::Running || (Choice != Weapon::Pistol && Choice != Weapon::Axe))
+    if (Run.Result != Outcome::Running || (Choice != Weapon::Pistol && Choice != Weapon::Axe
+            && !(Choice == Weapon::Shotgun && Run.HasShotgun)))
         return false;
     if (Choice != Run.Equipped)
     {
@@ -257,8 +264,66 @@ bool Encounter::FirePistol(int WalkerId, Hit Contact)
     return true;
 }
 
+bool Encounter::FireShotgun(const Pellets& WalkerIds)
+{
+    if (Run.Result != Outcome::Running || Run.Equipped != Weapon::Shotgun || Run.CarriedPlank >= 0
+        || Run.Shells == 0 || Run.ElapsedUs < Run.NextAttackUs)
+        return false;
+    // Total the pellets first, so a bad ID rejects the shot before anyone is hurt.
+    std::array<int, WalkerCount> Damage{};
+    for (const int Id : WalkerIds)
+    {
+        if (Id == -1)
+            continue;
+        if (!LiveWalker(Id))
+            return false;
+        Damage[EncounterSlot(Id)] += EncounterPelletDamage;
+    }
+    for (std::size_t Id = 0; Id < Damage.size(); ++Id)
+        if (Damage[Id] > 0)
+            HitWalker(static_cast<int>(Id), Damage[Id]);
+    --Run.Shells;
+    Run.ReloadUntilUs = 0; // The shell in hand never left the reserve.
+    Run.NextAttackUs = Run.ElapsedUs + PumpCooldownUs;
+    return true;
+}
+
+bool Encounter::CanLoadShell() const
+{
+    return Run.Shells < EncounterTubeSize && Run.ShellReserve > 0;
+}
+
+// A long frame can finish several shells.
+void Encounter::LoadShells()
+{
+    while (Run.ReloadUntilUs && Run.ElapsedUs >= Run.ReloadUntilUs)
+    {
+        ++Run.Shells;
+        --Run.ShellReserve;
+        Run.ReloadUntilUs = CanLoadShell() ? Run.ReloadUntilUs + ShellDurationUs : 0;
+    }
+}
+
+bool Encounter::TakeShotgun()
+{
+    if (Run.Result != Outcome::Running || Run.HasShotgun)
+        return false;
+    Run.HasShotgun = true;
+    Run.Shells = EncounterTubeSize;
+    if (Run.CarriedPlank < 0)
+        Equip(Weapon::Shotgun);
+    return true;
+}
+
 bool Encounter::Reload()
 {
+    if (Run.Equipped == Weapon::Shotgun)
+    {
+        if (Run.Result != Outcome::Running || Run.CarriedPlank >= 0 || Run.ReloadUntilUs || !CanLoadShell())
+            return false;
+        Run.ReloadUntilUs = Run.ElapsedUs + ShellDurationUs;
+        return true;
+    }
     if (Run.Result != Outcome::Running || Run.Equipped != Weapon::Pistol || Run.ReloadUntilUs
         || Run.Loaded == EncounterMagazineSize || Run.Reserve == 0 || RepairReserved())
         return false;
@@ -343,6 +408,8 @@ bool Encounter::Claim(Cache Which)
     Run.Planks[EncounterSlot(First)] = PlankState::Staged;
     Run.Planks[EncounterSlot(First + 1)] = PlankState::Staged;
     Run.Reserve += 12;
+    Run.ShellReserve += 4;
+    Run.Health = (std::min)(EncounterFullHealth, Run.Health + EncounterDressing);
     return true;
 }
 
@@ -360,6 +427,8 @@ bool Encounter::PickUp(int PlankId)
     PlankState& Plank = Run.Planks[EncounterSlot(PlankId)];
     if (Plank != PlankState::Staged && Plank != PlankState::Dropped)
         return false;
+    if (Run.Equipped == Weapon::Shotgun)
+        Run.ReloadUntilUs = 0;
     Plank = PlankState::Carried;
     Run.CarriedPlank = PlankId;
     return true;

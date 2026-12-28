@@ -48,13 +48,14 @@ public:
     void Attack();
     void EquipPistol();
     void EquipAxe();
+    void EquipShotgun();
     void Reload();
     void Use();
     void Release();
     void Drop();
 
 private:
-    enum class Action { None, Repair, Plank, Breaker, Vestry };
+    enum class Action { None, Repair, Plank, Breaker, Vestry, Shotgun };
     struct Focus
     {
         Action Kind = Action::None;
@@ -67,6 +68,8 @@ private:
     bool DoorClear(Zomb::Entrance Door) const;
     void SyncActors();
     void ResolveAttack(bool bAxe);
+    FHitResult TraceShot(const AZombPlayer& Player, FVector Aim) const;
+    void FireShotgun();
     void RecordPose(const TCHAR* Event) const;
     void SampleProfile(int64 Before);
     void LoadDrillAudio();

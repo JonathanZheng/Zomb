@@ -28,6 +28,17 @@ UWorld* GameWorld()
     return nullptr;
 }
 
+void Send(APlayerController& Controller, FKey Key, EInputEvent Event, float Amount = 1.f)
+{
+    Controller.InputKey(FInputKeyEventArgs::CreateSimulated(Key, Event, Amount));
+}
+
+void Tap(APlayerController& Controller, FKey Key)
+{
+    Send(Controller, Key, IE_Pressed);
+    Send(Controller, Key, IE_Released, 0.f);
+}
+
 // Plays the opening breach with key events and real frames. Updates run between
 // frames and never advance the drill themselves. Every wait has one deadline.
 class FZombPlayDrill final : public IAutomationLatentCommand
@@ -59,17 +70,6 @@ public:
 
 private:
     enum class Step { Begin, Look, Pause, Frozen, Resume, Boards, Breach, Pursuit, Axe, Walk, Take, Repair };
-
-    static void Send(APlayerController& Controller, FKey Key, EInputEvent Event, float Amount = 1.f)
-    {
-        Controller.InputKey(FInputKeyEventArgs::CreateSimulated(Key, Event, Amount));
-    }
-
-    static void Tap(APlayerController& Controller, FKey Key)
-    {
-        Send(Controller, Key, IE_Pressed);
-        Send(Controller, Key, IE_Released, 0.f);
-    }
 
     void Next(Step To, const TCHAR* Description)
     {
@@ -268,6 +268,163 @@ private:
     int64 SwingUs = 0;
     double Mark = 0;
     int32 Hits = 0;
+};
+
+// Empties the vestry with key events, cuts a shell reload short with a shot, then
+// spends stamina on a sprint and a swing.
+class FZombPlaySupplies final : public IAutomationLatentCommand
+{
+public:
+    explicit FZombPlaySupplies(FAutomationTestBase& InTest) : Test(InTest) {}
+
+    bool Update() override
+    {
+        auto* World = GameWorld();
+        auto* Mode = World ? World->GetAuthGameMode<AZombGameMode>() : nullptr;
+        auto* Player = World ? Cast<AZombPlayer>(UGameplayStatics::GetPlayerCharacter(World, 0)) : nullptr;
+        auto* Controller = Player ? Cast<APlayerController>(Player->GetController()) : nullptr;
+        if (!Test.TestNotNull(TEXT("Game mode"), Mode) || !Test.TestNotNull(TEXT("Player controller"), Controller))
+            return true;
+
+        if (GetCurrentRunTime() > 30)
+            Test.AddError(FString::Printf(TEXT("Timed out at supply step %d"), Step));
+        else if (!Play(*World, *Mode, *Player, *Controller))
+            return false;
+
+        Controller->FlushPressedKeys();
+        Mode->RestartDrill();
+        Test.TestFalse(TEXT("Restart hangs the shotgun back up"), Mode->Drill().State().HasShotgun);
+        return true;
+    }
+
+private:
+    // Each step waits for the last key to act, checks it, then presses the next.
+    bool Play(UWorld& World, AZombGameMode& Mode, AZombPlayer& Player, APlayerController& Controller)
+    {
+        const auto& Run = Mode.Drill();
+        const auto& State = Run.State();
+        const bool bReady = State.ElapsedUs >= State.NextAttackUs;
+        switch (Step)
+        {
+        case 0:
+            Tap(Controller, EKeys::Enter);
+            Player.SetActorLocation(Zomb::World(Zomb::Cathedral().Vestry) + FVector(110, 0, 91),
+                false, nullptr, ETeleportType::TeleportPhysics);
+            Controller.SetControlRotation(FRotator(-10, 180, 0));
+            break;
+        case 1:
+            if (State.ElapsedUs == 0)
+                return false;
+            Tap(Controller, EKeys::Three);
+            Tap(Controller, EKeys::E);
+            break;
+        case 2:
+            if (!State.HasShotgun)
+                return false;
+            Test.TestTrue(TEXT("The shotgun comes off the wall loaded, before the cache opens"),
+                State.Equipped == Zomb::Weapon::Shotgun && State.Shells == 4 && !Run.Claimed(Zomb::Cache::Vestry));
+            Tap(Controller, EKeys::E);
+            break;
+        case 3:
+            if (!Run.Claimed(Zomb::Cache::Vestry))
+                return false;
+            Test.TestTrue(TEXT("The cache adds rounds, shells and two planks"),
+                State.Reserve == 36 && State.ShellReserve == 4 &&
+                State.Planks[4] == Zomb::PlankState::Staged && State.Planks[5] == Zomb::PlankState::Staged);
+            Tap(Controller, EKeys::E);
+            break;
+        case 4:
+            if (State.CarriedPlank < 0)
+                return false;
+            Test.TestTrue(TEXT("The open cache gives nothing more"), State.Reserve == 36 && State.ShellReserve == 4);
+            Tap(Controller, EKeys::LeftMouseButton);
+            Tap(Controller, EKeys::Q);
+            break;
+        case 5:
+        {
+            if (State.CarriedPlank >= 0)
+                return false;
+            Test.TestEqual(TEXT("A plank blocks the shotgun"), State.Shells, 4);
+            // Stand one of the opening pair 2.5 m down the aisle.
+            Controller.SetControlRotation(FRotator(-6, 0, 0));
+            for (TActorIterator<AZombWalker> It(&World); It; ++It)
+                if (It->Id() == 0)
+                    It->SetActorLocation(Player.GetActorLocation() + FVector(250, 0, 0),
+                        false, nullptr, ETeleportType::TeleportPhysics);
+            Tap(Controller, EKeys::LeftMouseButton);
+            break;
+        }
+        case 6:
+            if (State.Shells == 4)
+                return false;
+            Test.TestTrue(FString::Printf(TEXT("A close blast lands most pellets (%d damage)"), State.Walkers[0].LastDamage),
+                State.Walkers[0].Health == 0 && State.Walkers[0].LastDamage >= 90);
+            Test.TestEqual(TEXT("The other walker is untouched"), State.Walkers[1].Health, 50);
+            break;
+        case 7:
+        case 8:
+            if (!bReady)
+                return false;
+            Tap(Controller, EKeys::LeftMouseButton);
+            break;
+        case 9:
+            if (State.Shells != 1 || !bReady)
+                return false;
+            Tap(Controller, EKeys::R);
+            break;
+        case 10:
+            if (State.Shells != 2)
+                return false;
+            Test.TestTrue(TEXT("The next shell follows"), State.ReloadUntilUs > State.ElapsedUs && State.ShellReserve == 3);
+            Tap(Controller, EKeys::LeftMouseButton);
+            break;
+        case 11:
+            if (State.Shells != 1)
+                return false;
+            Test.TestTrue(TEXT("Firing stops the reload"), State.ReloadUntilUs == 0 && State.ShellReserve == 3);
+            MarkUs = State.ElapsedUs;
+            break;
+        case 12:
+            if (State.ElapsedUs < MarkUs + 2 * Zomb::Encounter::ShellDurationUs)
+                return false;
+            Test.TestTrue(TEXT("No shell arrives later"), State.Shells == 1 && State.ShellReserve == 3);
+            Tap(Controller, EKeys::Two);
+            Controller.SetControlRotation(FRotator::ZeroRotator);
+            Send(Controller, EKeys::W, IE_Pressed);
+            Send(Controller, EKeys::LeftShift, IE_Pressed);
+            MarkUs = State.ElapsedUs;
+            break;
+        case 13:
+        {
+            if (Run.Stamina() > 45)
+                return false;
+            const auto SprintUs = State.ElapsedUs - MarkUs;
+            Test.TestTrue(FString::Printf(TEXT("Sprinting drains 20 stamina a second (%lld us)"), static_cast<long long>(SprintUs)),
+                SprintUs >= 2'750'000 && SprintUs < 3'100'000);
+            Send(Controller, EKeys::W, IE_Released, 0.f);
+            Send(Controller, EKeys::LeftShift, IE_Released, 0.f);
+            Tap(Controller, EKeys::LeftMouseButton);
+            MarkStamina = Run.Stamina();
+            break;
+        }
+        case 14:
+        {
+            if (bReady)
+                return false;
+            // The cost lands with the blow, after a moment of rest.
+            const double Spent = MarkStamina - Run.Stamina();
+            Test.TestTrue(FString::Printf(TEXT("A swing costs 25 stamina (%.1f after rest)"), Spent), Spent > 15 && Spent <= 25);
+            return true;
+        }
+        }
+        ++Step;
+        return false;
+    }
+
+    FAutomationTestBase& Test;
+    int32 Step = 0;
+    int64 MarkUs = 0;
+    double MarkStamina = 0;
 };
 }
 
@@ -680,6 +837,19 @@ bool FZombPlaySmoke::RunTest(const FString& Parameters)
     if (!TestNotNull(TEXT("Start the game with -game"), Mode) || !TestTrue(TEXT("Fresh drill"), Mode->Preparing()))
         return false;
     AddCommand(new FZombPlayDrill(*this));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZombSuppliesSmoke, "Zomb.Greybox.Supplies",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FZombSuppliesSmoke::RunTest(const FString& Parameters)
+{
+    const UWorld* World = GameWorld();
+    const auto* Mode = World ? World->GetAuthGameMode<AZombGameMode>() : nullptr;
+    if (!TestNotNull(TEXT("Start the game with -game"), Mode) || !TestTrue(TEXT("Fresh drill"), Mode->Preparing()))
+        return false;
+    AddCommand(new FZombPlaySupplies(*this));
     return true;
 }
 

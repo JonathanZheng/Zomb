@@ -232,6 +232,12 @@ bool AZombCathedral::Build()
     }
     for (int32 Id = 0; Id < 6; ++Id)
         Planks.Add(Part(GetRootComponent(), FVector::ZeroVector, {120, 24, 7}, PlankColor));
+    // Its outline marks the vestry from down the aisle until it is taken.
+    WallShotgun = NewObject<USceneComponent>(this);
+    WallShotgun->SetupAttachment(GetRootComponent());
+    WallShotgun->SetRelativeLocationAndRotation(World(Layout.Vestry) + FVector(-78, 0, 162), FRotator(0, -90, 0));
+    WallShotgun->RegisterComponent();
+    AddShotgun(WallShotgun);
     ResetPlanks();
     SetWorkLights(true);
 
@@ -443,6 +449,17 @@ void AZombCathedral::SyncBoard(int32 Index, const Zomb::EncounterState& State)
         Board.BrokenAt = -1;
 }
 
+void AZombCathedral::AddShotgun(USceneComponent* Parent)
+{
+    const FColor Steel(152, 159, 172); // Pale enough to read against its iron backing.
+    const FColor Wood(159, 106, 68);
+    Part(Parent, {22, 0, 3}, {60, 3, 3}, Steel); // Barrel
+    Part(Parent, {18, 0, -1}, {50, 3, 3}, Steel); // Tube
+    Part(Parent, {20, 0, -1}, {18, 5, 5}, SupplyColor); // Pump
+    Part(Parent, {-10, 0, 0}, {22, 4.5, 8}, Steel);
+    Part(Parent, {-36, 0, -6}, {32, 4, 9}, Wood)->SetRelativeRotation(FRotator(12, 0, 0));
+}
+
 void AZombCathedral::ResetPlanks()
 {
     const auto& Layout = Zomb::Cathedral();
@@ -500,6 +517,7 @@ void AZombCathedral::Sync(const Zomb::EncounterState& State)
             SideBoards[I]->SetCollisionEnabled(bStanding ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
         }
     }
+    WallShotgun->SetVisibility(!State.HasShotgun, true);
     if (LastBoards[1] != State.Boards[1])
         WestBlocker->SetCollisionResponseToChannel(ECC_GameTraceChannel1,
             State.Boards[1] > 0 ? ECR_Block : ECR_Ignore);

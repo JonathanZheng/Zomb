@@ -248,6 +248,7 @@ void AZombGameMode::Tick(float DeltaSeconds)
 
     const auto BeforeContacts = State.Walkers;
     const Zomb::BoardAudioSnapshot BeforeBoards(State);
+    const int32 Shells = State.Shells;
     Run.Advance(Clock.Tick(DeltaSeconds, FApp::GetDeltaTime()),
         {bRepairHeld, bNear, bClear, Player->Sprinting(), Door}, Contacts);
     BeforeBoards.ForEachChange(State, [this](Zomb::Entrance Entrance, std::size_t Index,
@@ -255,6 +256,8 @@ void AZombGameMode::Tick(float DeltaSeconds)
     {
         PlayBoardChange(Entrance, Index, OldHealth, NewHealth, bBreach);
     });
+    if (State.Shells > Shells)
+        PlayCue(Zomb::Cue::Click, Player->Muzzle(), 0.6f, 0.9f);
     bool bNewPair = false;
     for (int32 I = 0; I < Walkers.Num(); ++I)
     {

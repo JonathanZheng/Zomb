@@ -28,11 +28,11 @@ The west stair offers a short retreat from the doors. The east stair gives a lon
 
 Start with a walkable test of the [two routes](#two-ways-back). Following the playable experiments in [Building Afterlight with Astra](https://developers.openai.com/blog/building-afterlight-with-astra), settle the space by moving through it. Keep walls plain, use labelled blocks for supplies and model enemies as distinct silhouettes with attack tells. Use the intended camera, capsule, collision and weapon reach. Try a 24 m nave, 5 m rise and 2.4 m clear stairs. Mark metre intervals to diagnose cramped turns or misleading distances.
 
-Run a fixed wave one drill. Spawn at the west doors facing two intact boards. Release two walkers at each third of the assault. Let the first pair break through, shoot one with the pistol and retreat up A with the other pursuing. Cross the gallery, descend B, collect a breaker plank and return along the south aisle. Drop the plank, clear the threshold with the axe or pistol and fit a board. Replay with work lights off as a diagnostic override. Normal wave one keeps power.
+Use wave one as a drill. Spawn at the west doors facing two intact boards. Release two walkers at each third of the assault. Let the first pair break through, shoot one with the pistol and retreat up A with the other pursuing. Cross the gallery, descend B, collect a breaker plank and return along the south aisle. Drop the plank, clear the threshold with the axe or pistol and fit a board. Replay with work lights off as a diagnostic override. Normal wave one keeps power. The siege carries on into wave two at 115 s, so judge the drill from the logged times and reset.
 
-Start the drill clock at t = 0 s when the first assault begins. The assault ends at 90 s. The full 25-second lull counts toward the repair window. Complete the uninterrupted three-second repair by 115 s inclusive. On the 115 s tick, score completed repairs before starting wave two. A finish at 100 s passes, as does a repair started at 112 s and completed at 115 s. Any later finish does not count as a repair.
+Start the drill clock at t = 0 s when the first assault begins. The assault ends at 90 s. The full 25-second lull counts toward the repair window. Complete the uninterrupted three-second repair by 115 s inclusive. A finish at 100 s passes, as does a repair started at 112 s and completed at 115 s. Any later finish does not count as a repair.
 
-Score the outcome once at 115 s, after any damage due on that tick. A living player passes with a completed repair, even if that board has since broken. A living player who never completed one still passes as a **held entrance** while at least one board stands, damaged or not. The drill fails if the entrance is open and no repair was completed. Death always ends the run.
+Score the drill by hand at 115 s, after any damage due on that tick. The game itself only ends at death or dawn. A living player passes with a completed repair, even if that board has since broken. A living player who never completed one still passes as a **held entrance** while at least one board stands, damaged or not. The drill fails if the entrance is open and no repair was completed. Death always ends the run.
 
 Record a held entrance separately from a repair. It passes the drill but leaves the breach, pursuit and repair untested, so repeat the run instead of counting it towards the tester gate below.
 
@@ -58,7 +58,7 @@ Pistol hits deal 25 damage, doubled on headshots. The pump shotgun delivers eigh
 
 ## Five bell calls
 
-Each assault lasts 90 seconds with a 25-second lull between assaults. Reserve brutes for the opening. Release each remaining enemy type in thirds at the opening, middle and final third, rounding remainders into the last group. Alternate non-brute arrivals between active entrances starting west. Attackers persist through lulls. Bells and a caption announce the next pressure point.
+Each assault lasts 90 seconds with a 25-second lull between assaults. Reserve brutes for the opening. Release each remaining enemy type in thirds at the opening, middle and final third, rounding remainders into the last group. Alternate non-brute arrivals between active entrances starting west. A brute keeps its lane to itself among those released with it, so nobody overtakes it to the boards. The seed only decides which arrivals in a group are runners. Attackers persist through lulls. A bell tolls over each entrance as attackers are released there, and again at the start of a lull for the wave to come. The side gate has the lower bell. A caption names the entrances and any brute.
 
 | Wave | Walkers / runners / brutes | Decision |
 | --- | --- | --- |

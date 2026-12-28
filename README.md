@@ -1,6 +1,6 @@
 # Zomb
 
-A first-person Unreal Engine 5.9 C++ greybox. Survive the first assault in a two-storey cathedral until **115 seconds**, including the 25-second lull. Hold the west doors, or replace a board if they are breached. The [playtest record](docs/greybox-tests.md) separates tested C++ rules and automated engine checks from the pending playtests.
+A first-person Unreal Engine 5.9 C++ greybox. Survive five waves in a two-storey cathedral until **dawn**, 550 seconds after the first bell. Hold the west doors and the side gate, and replace their boards when they break. The [playtest record](docs/greybox-tests.md) separates tested C++ rules and automated engine checks from the pending playtests.
 
 ## Launch on Mac
 
@@ -13,13 +13,15 @@ Scripts/ue-mac.sh test
 Scripts/ue-mac.sh play
 ```
 
-`build` requests the Development targets `ZombEditor` and `Zomb`. `test` starts the game with NullRHI, checks both entrances, plays the opening breach and a vestry supply run with simulated input, and exits with an error if any check fails or the run does not finish. For interactive Play in Editor, use `Scripts/ue-mac.sh editor`, then press Play at the default player start. The engine's empty Entry map is expected before play. The game mode builds both floors together at startup using engine primitives, then places the player facing west. No project map, starter pack, audio or external assets are required.
+`play` opens the whole siege. Press Enter to ring the first bell. For testing, add `-ZombWave=4` to begin at any wave from 1 to 5 with fresh supplies and unbroken boards. Each siege logs its seed. Add `-ZombSeed=51` to repeat one.
+
+`build` requests the Development targets `ZombEditor` and `Zomb`. `test` starts the game with NullRHI, checks both entrances, plays the opening breach and a vestry supply run with simulated input, runs all five waves to dawn, and exits with an error if any check fails or the run does not finish. For interactive Play in Editor, use `Scripts/ue-mac.sh editor`, then press Play at the default player start. The engine's empty Entry map is expected before play. The game mode builds both floors together at startup using engine primitives, then places the player facing west. No project map, starter pack, audio or external assets are required.
 
 ## Controls
 
 | Input | Action |
 | --- | --- |
-| Enter | Begin the assault |
+| Enter | Begin the siege |
 | WASD, mouse, left Shift | Walk, look, sprint |
 | Left click, 1, 2, 3, R | Attack, select pistol, axe or shotgun, reload |
 | E | Take the shotgun, open the nearest cache or take one plank |
@@ -28,11 +30,13 @@ Scripts/ue-mac.sh play
 | P, T | Pause or resume, reset to the start screen |
 | L, H, K | Toggle diagnostic work lights, change HUD size, request a viewport capture |
 
-A pair of walkers arrives at 0, 30 and 60 seconds. Let the first pair break in. Shoot one, retreat up the **A** stair beside the doors, cross the organ loft and gallery, then descend **B** toward the breaker. Open the cache, pick up one of the two staged planks and return through the south aisle.
+Each wave is a 90-second assault and a 25-second lull. Attackers arrive in three groups, 30 seconds apart. Survivors stay through the lull, and so do your boards, supplies and wounds. From wave two they also use the side gate. A bell tolls over each entrance about to be attacked and a caption names it. The panels at the top left track both entrances and which way they lie from your view.
+
+To practise the repair route, let the first pair break in. Shoot one, retreat up the **A** stair beside the doors, cross the organ loft and gallery, then descend **B** toward the breaker. Open the cache, pick up one of the two staged planks and return through the south aisle.
 
 The shotgun hangs over the vestry cache. Press E once to take it and again to open the cache. Each cache opens once and holds 12 rounds, four shells, two planks and a dressing that restores 30 health. A click stops a shell reload and fires.
 
-Drop the plank to use the axe, the shotgun or sprint. Recover it and hold E at a clear west threshold. Release, damage, obstruction or leaving range cancels work and preserves the plank. A successful repair counts even if that board breaks again. Stay alive through the cutoff. If at least one original board is still standing then, the run also passes as a held entrance without a repair.
+Drop the plank to use the axe, the shotgun or sprint. Recover it and hold E at either entrance once its threshold is clear. Release, damage, obstruction or leaving range cancels work and preserves the plank. At dawn you win with any health left, even with both entrances open.
 
 ## Run without the engine
 
@@ -44,7 +48,7 @@ Tests/run.sh -O2 -DNDEBUG
 Tests/run.sh -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 ```
 
-The [game](docs/game.md), [technical](docs/technical.md) and [art](docs/art.md) plans describe the larger siege. This drill stops before wave two. The side gate stays defended unless you run the [split assault check](docs/greybox-tests.md#play-and-collision). The axe rack is a landmark. Finished assets, later threats, traps and power restoration remain outside the drill.
+The [game](docs/game.md), [technical](docs/technical.md) and [art](docs/art.md) plans describe the larger siege. The axe rack is a landmark. Finished assets, traps and power failures are still missing, so the lights stay on in waves three and five.
 
 ## Accessibility gaps
 

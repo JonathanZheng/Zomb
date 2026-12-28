@@ -12,7 +12,7 @@ Scripts/ue-mac.sh package
 
 This puts `Zomb.app` in the `Applications` folder inside your home folder, replacing any older copy. Keep at least 10 GB of disk space free. It deletes its cooked and staged files when it finishes. Quit the game and the Unreal editor first.
 
-To play, open that folder in Finder and double-click **Zomb**. It needs neither Terminal nor Unreal. The game opens in the cathedral with the controls on screen. Press Enter to ring the first bell. To quit, press Escape on that screen. During a siege, press Escape once to pause and again to quit.
+To play, open that folder in Finder and double-click **Zomb**. It needs neither Terminal nor Unreal. The game opens in the cathedral with the controls on screen. Press Enter to ring the first bell. To quit, press Escape on that screen. During a siege, Escape pauses and resumes. To quit from the pause screen, press Q, then Enter to confirm.
 
 The app is a Development build signed only for the Mac that made it, so macOS may block it on another Mac. Its logs are in `~/Library/Containers/com.YourCompany.Zomb/Data/Library/Logs/Zomb`.
 
@@ -46,7 +46,8 @@ The game renders the scene at 50% scale so it runs smoothly on an Apple M3, abou
 | Z, X on a marked stair landing | Spend one kit on a wire snare or arc plate |
 | Q | Leave the carried plank at your feet |
 | P | Pause or resume |
-| Escape | Pause. On the start, pause and end screens, quit |
+| Escape | Pause or resume. On the start and end screens, quit |
+| Q while paused, then Enter | Quit and lose the siege |
 | T | Start over at once after death or dawn. During a siege, pause with P and press T twice |
 | L, H, K | Toggle diagnostic work lights, change HUD size, request a viewport capture |
 

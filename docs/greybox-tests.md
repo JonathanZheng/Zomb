@@ -121,7 +121,7 @@ The container holds every file from the pistol, axe, sound, oak, stone and light
 
 ![Four views from the packaged app](packaged/app.png)
 
-To repeat the run, quit Zomb and enter this in Terminal. The result is the `Zomb packaged wave` line in the [app log](../README.md#play-the-app-on-mac). `Zomb.Packaged.Quit` starts a siege, then pauses and quits with Escape.
+To repeat the run, quit Zomb and enter this in Terminal. The result is the `Zomb packaged wave` line in the [app log](../README.md#play-the-app-on-mac). `Zomb.Packaged.Quit` starts a siege, pauses and resumes with Escape, then quits with Q and Enter.
 
 ```sh
 open ~/Applications/Zomb.app --args -ZombSeed=51 "-ExecCmds=Automation RunTests Zomb.Packaged.Wave; Quit"

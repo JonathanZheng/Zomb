@@ -136,7 +136,8 @@ void AZombHUD::DrawHUD()
         }
         else
         {
-            Label(Mode->ConfirmingReset() ? TEXT("Give up this siege?") :
+            Label(Mode->ConfirmingQuit() ? TEXT("Quit and lose this siege?") :
+                Mode->ConfirmingReset() ? TEXT("Give up this siege?") :
                 bPaused ? TEXT("Siege paused") : TEXT("Hold the cathedral until dawn"),
                 CX - 320, Top + 17, 640, 34, Chalk);
             Label(TEXT("Five waves. They come to the west doors first, then to the side gate behind you as well."),
@@ -147,8 +148,9 @@ void AZombHUD::DrawHUD()
                 CX - 330, Top + 128, 660, 20, Muted);
             Label(TEXT("Z / X  Landing traps      Hold F  Breaker      H  HUD size      P  Pause, then T to reset"),
                 CX - 330, Top + 156, 660, 20, Muted);
-            Label(Mode->ConfirmingReset() ? TEXT("T    /    Start over            P    /    Keep playing            ESC    /    Quit") :
-                bPaused ? TEXT("P    /    Resume            ESC    /    Quit") :
+            Label(Mode->ConfirmingQuit() ? TEXT("ENTER    /    Quit            ESC    /    Keep playing") :
+                Mode->ConfirmingReset() ? TEXT("T    /    Start over            ESC    /    Keep playing") :
+                bPaused ? TEXT("ESC    /    Resume            Q    /    Quit") :
                 TEXT("ENTER    /    Begin the siege            ESC    /    Quit"),
                 CX - 320, Top + 192, 640, 24, Amber);
         }

@@ -878,8 +878,8 @@ private:
     int32 Step = 0;
 };
 
-// Leaves a running siege with two presses of Escape. The app closes, so the only
-// verdict in the log is a failure.
+// Pauses and resumes with Escape, then quits through the question. The app closes,
+// so the only verdict in the log is a failure.
 class FZombPackagedQuit final : public IAutomationLatentCommand
 {
 public:
@@ -888,27 +888,37 @@ public:
     bool Update() override
     {
         auto* World = GameWorld();
+        auto* Mode = World ? World->GetAuthGameMode<AZombGameMode>() : nullptr;
         auto* Controller = World ? World->GetFirstPlayerController() : nullptr;
-        if (!Test.TestNotNull(TEXT("Player controller"), Controller))
+        if (!Test.TestNotNull(TEXT("Game mode"), Mode) || !Test.TestNotNull(TEXT("Player controller"), Controller))
             return true;
+        // Capture the pause screen and the question a second before the next key.
+        if (Step >= 4 && Captured < Step && GetCurrentRunTime() > 2 * Step + 1)
+        {
+            Captured = Step;
+            Mode->CaptureView();
+        }
         if (GetCurrentRunTime() < 2 * (Step + 1))
             return false;
-        if (Step == 2)
-            Test.TestTrue(TEXT("The first Escape only pauses"), UGameplayStatics::IsGamePaused(World));
-        if (Step == 4)
-        {
-            Test.AddError(TEXT("Escape did not quit"));
+        const FKey Keys[] = {EKeys::Enter, EKeys::Escape, EKeys::Escape, EKeys::Escape, EKeys::Q, EKeys::Enter};
+        const bool bPaused = UGameplayStatics::IsGamePaused(World);
+        if (Step == UE_ARRAY_COUNT(Keys))
+            Test.AddError(TEXT("Enter did not quit"));
+        else if (Step > 0 && !Test.TestEqual(TEXT("Escape pauses and resumes"), bPaused, Step != 1 && Step != 3))
             return true;
-        }
-        if (Step < 3)
-            Tap(*Controller, Step == 0 ? EKeys::Enter : EKeys::Escape);
-        ++Step;
+        else if (!Test.TestEqual(TEXT("Only Q asks to quit"), Mode->ConfirmingQuit(), Step == 5))
+            return true;
+        if (Step == UE_ARRAY_COUNT(Keys))
+            return true;
+        UE_LOG(LogTemp, Display, TEXT("Zomb quit test step %d, paused %d, asking %d, next key %s"), Step, bPaused,
+            Mode->ConfirmingQuit(), *Keys[Step].ToString());
+        Tap(*Controller, Keys[Step++]);
         return false;
     }
 
 private:
     FAutomationTestBase& Test;
-    int32 Step = 0;
+    int32 Step = 0, Captured = 0;
 };
 }
 
@@ -1419,11 +1429,47 @@ public:
             Press(EKeys::Escape);
             break;
         case 8:
+            Test.TestTrue(TEXT("Escape pauses"), bPaused && !Mode->ConfirmingQuit());
+            Press(EKeys::Escape);
+            break;
         case 9:
-            Test.TestTrue(TEXT("Escape pauses the same siege, and T only asks"), bPaused && !Mode->Preparing());
-            Press(EKeys::T);
+            Test.TestTrue(TEXT("A second Escape resumes"), Mode->Active());
+            Press(EKeys::Q);
             break;
         case 10:
+            Test.TestTrue(TEXT("Q never asks during play"), Mode->Active() && !Mode->ConfirmingQuit());
+            Press(EKeys::Escape);
+            break;
+        case 11:
+            Test.TestTrue(TEXT("Escape pauses again"), bPaused && !Mode->ConfirmingQuit());
+            Press(EKeys::Enter);
+            break;
+        case 12:
+            Test.TestTrue(TEXT("Enter does nothing without the question"), bPaused && !Mode->ConfirmingQuit());
+            Press(EKeys::Q);
+            break;
+        case 13:
+            Test.TestTrue(TEXT("Q asks before quitting"), bPaused && Mode->ConfirmingQuit());
+            Press(EKeys::T);
+            break;
+        case 14:
+            Test.TestTrue(TEXT("T asks its own question"), bPaused && Mode->ConfirmingReset() && !Mode->ConfirmingQuit());
+            Press(EKeys::Q);
+            break;
+        case 15:
+            Test.TestTrue(TEXT("Q takes the question back"), bPaused && Mode->ConfirmingQuit() && !Mode->ConfirmingReset());
+            Press(EKeys::Escape);
+            break;
+        case 16:
+            Test.TestTrue(TEXT("Escape keeps playing"), Mode->Active() && !Mode->ConfirmingQuit());
+            Press(EKeys::P);
+            break;
+        case 17:
+        case 18:
+            Test.TestTrue(TEXT("Still paused in the same siege"), bPaused && !Mode->Preparing());
+            Press(EKeys::T);
+            break;
+        case 19:
             Test.TestTrue(TEXT("The second T while paused starts over"),
                 Mode->Preparing() && !bPaused && !Mode->ConfirmingReset() && State.ElapsedUs == 0);
             // Then stand still in wave five until the attackers win.
@@ -1431,7 +1477,7 @@ public:
             FApp::SetUseFixedTimeStep(true);
             Mode->StartSiege(Zomb::PlanSiege(51), 4);
             break;
-        case 11:
+        case 20:
             if (State.Result == Zomb::Outcome::Running && GetCurrentRunTime() < 60)
                 return false;
             FApp::SetUseFixedTimeStep(false);

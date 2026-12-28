@@ -42,7 +42,8 @@ public:
     int64 PistolShotUs() const { return LastPistolShotUs; }
     FString Prompt() const;
     static FString Objective(const Zomb::Encounter& Run); // The line at the bottom of the HUD.
-    bool ConfirmingReset() const { return bConfirmReset; }
+    bool ConfirmingReset() const { return Asking == Question::Reset; }
+    bool ConfirmingQuit() const { return Asking == Question::Quit; }
 
     void StartDrill();
     void StartSiege(const Zomb::SpawnPlan& Plan, int32 Wave = 0);
@@ -50,6 +51,8 @@ public:
     void PressReset(); // The T key.
     void PauseDrill();
     void PressEscape();
+    void PressQuit(); // The Q key, which drops a plank during play.
+    void PressEnter();
     void ToggleLights();
     void HoldBreaker();
     void ReleaseBreaker() { Run.ReleaseBreaker(); }
@@ -68,6 +71,7 @@ public:
     void Drop();
 
 private:
+    enum class Question { None, Reset, Quit }; // Asked on the pause screen.
     enum class Action { None, Repair, Plank, Breaker, Vestry, Shotgun };
     struct Focus
     {
@@ -79,6 +83,7 @@ private:
     AZombPlayer* Defender() const;
     Focus FindUse() const;
     bool DoorClear(Zomb::Entrance Door) const;
+    void QuitGame();
     void SyncActors();
     void ResolveAttack(bool bAxe);
     FHitResult TraceShot(const AZombPlayer& Player, FVector Aim) const;
@@ -131,7 +136,7 @@ private:
     bool bSwingPending = false;
     bool bStarted = false;
     bool bRepairHeld = false;
-    bool bConfirmReset = false;
+    Question Asking = Question::None;
     int64 LastTrapUs = -1;
     FString TrapMessage;
     bool bLargeHud = false;

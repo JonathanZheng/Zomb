@@ -165,8 +165,8 @@ void AZombGameMode::BeginWave()
 // T sits beside R, so it does nothing during a siege. Pause first, then press it twice.
 void AZombGameMode::PressReset()
 {
-    if (bStarted && Run.State().Result == Zomb::Outcome::Running && !bConfirmReset)
-        bConfirmReset = UGameplayStatics::IsGamePaused(this);
+    if (bStarted && Run.State().Result == Zomb::Outcome::Running && !ConfirmingReset())
+        Asking = UGameplayStatics::IsGamePaused(this) ? Question::Reset : Question::None;
     else
         RestartDrill();
 }
@@ -174,7 +174,7 @@ void AZombGameMode::PressReset()
 void AZombGameMode::RestartDrill()
 {
     UGameplayStatics::SetGamePaused(this, false);
-    bConfirmReset = false;
+    Asking = Question::None;
     for (auto& Enemy : Walkers)
     {
         if (Enemy)
@@ -217,17 +217,37 @@ void AZombGameMode::PauseDrill()
     if (auto* Player = Defender())
         Player->StopInput();
     Profile.Discontinuity();
-    bConfirmReset = false;
+    Asking = Question::None;
     UGameplayStatics::SetGamePaused(this, !UGameplayStatics::IsGamePaused(this));
 }
 
-// Escape never drops a running siege. It pauses first, and quits from any screen that says so.
+// During a siege Escape only pauses and resumes. The start and end screens have nothing to lose.
 void AZombGameMode::PressEscape()
 {
-    if (Active())
+    if (bStarted && Run.State().Result == Zomb::Outcome::Running)
         PauseDrill();
     else
-        UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
+        QuitGame();
+}
+
+void AZombGameMode::PressQuit()
+{
+    if (bStarted && UGameplayStatics::IsGamePaused(this))
+        Asking = Question::Quit;
+}
+
+// A different key confirms, so a double tap cannot lose a siege.
+void AZombGameMode::PressEnter()
+{
+    if (ConfirmingQuit())
+        QuitGame();
+    else if (!bStarted)
+        StartDrill();
+}
+
+void AZombGameMode::QuitGame()
+{
+    UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
 }
 
 void AZombGameMode::ToggleLights()

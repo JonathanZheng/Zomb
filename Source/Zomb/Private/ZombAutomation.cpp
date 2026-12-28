@@ -269,7 +269,8 @@ private:
     int32 Hits = 0;
 };
 
-// Empties the vestry with key events, then cuts a shell reload short with a shot.
+// Empties the vestry with key events, cuts a shell reload short with a shot, then
+// spends stamina on a sprint and a swing.
 class FZombPlaySupplies final : public IAutomationLatentCommand
 {
 public:
@@ -386,7 +387,34 @@ private:
             if (State.ElapsedUs < MarkUs + 2 * Zomb::Encounter::ShellDurationUs)
                 return false;
             Test.TestTrue(TEXT("No shell arrives later"), State.Shells == 1 && State.ShellReserve == 3);
+            Tap(Controller, EKeys::Two);
+            Controller.SetControlRotation(FRotator::ZeroRotator);
+            Send(Controller, EKeys::W, IE_Pressed);
+            Send(Controller, EKeys::LeftShift, IE_Pressed);
+            MarkUs = State.ElapsedUs;
+            break;
+        case 13:
+        {
+            if (Run.Stamina() > 45)
+                return false;
+            const auto SprintUs = State.ElapsedUs - MarkUs;
+            Test.TestTrue(FString::Printf(TEXT("Sprinting drains 20 stamina a second (%lld us)"), static_cast<long long>(SprintUs)),
+                SprintUs >= 2'750'000 && SprintUs < 3'100'000);
+            Send(Controller, EKeys::W, IE_Released, 0.f);
+            Send(Controller, EKeys::LeftShift, IE_Released, 0.f);
+            Tap(Controller, EKeys::LeftMouseButton);
+            MarkStamina = Run.Stamina();
+            break;
+        }
+        case 14:
+        {
+            if (bReady)
+                return false;
+            // The cost lands with the blow, after a moment of rest.
+            const double Spent = MarkStamina - Run.Stamina();
+            Test.TestTrue(FString::Printf(TEXT("A swing costs 25 stamina (%.1f after rest)"), Spent), Spent > 15 && Spent <= 25);
             return true;
+        }
         }
         ++Step;
         return false;
@@ -395,6 +423,7 @@ private:
     FAutomationTestBase& Test;
     int32 Step = 0;
     int64 MarkUs = 0;
+    double MarkStamina = 0;
 };
 }
 

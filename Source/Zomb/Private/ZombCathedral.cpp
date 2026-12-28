@@ -450,7 +450,7 @@ void AZombCathedral::SyncBoard(int32 Index, const Zomb::EncounterState& State)
 
 void AZombCathedral::AddShotgun(USceneComponent* Parent)
 {
-    const FColor Steel(74, 87, 103);
+    const FColor Steel(152, 159, 172); // Pale enough to read against its iron backing.
     const FColor Wood(159, 106, 68);
     Part(Parent, {22, 0, 3}, {60, 3, 3}, Steel); // Barrel
     Part(Parent, {18, 0, -1}, {50, 3, 3}, Steel); // Tube

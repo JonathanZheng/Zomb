@@ -13,7 +13,7 @@ Scripts/ue-mac.sh test
 Scripts/ue-mac.sh play
 ```
 
-`build` requests the Development targets `ZombEditor` and `Zomb`. `test` starts the game with NullRHI, plays the opening breach and a vestry supply run with simulated input in under a minute, and exits with an error if any check fails or the run does not finish. For interactive Play in Editor, use `Scripts/ue-mac.sh editor`, then press Play at the default player start. The engine's empty Entry map is expected before play. The game mode builds both floors together at startup using engine primitives, then places the player facing west. No project map, starter pack, audio or external assets are required.
+`build` requests the Development targets `ZombEditor` and `Zomb`. `test` starts the game with NullRHI, checks both entrances, plays the opening breach and a vestry supply run with simulated input, and exits with an error if any check fails or the run does not finish. For interactive Play in Editor, use `Scripts/ue-mac.sh editor`, then press Play at the default player start. The engine's empty Entry map is expected before play. The game mode builds both floors together at startup using engine primitives, then places the player facing west. No project map, starter pack, audio or external assets are required.
 
 ## Controls
 
@@ -23,7 +23,7 @@ Scripts/ue-mac.sh play
 | WASD, mouse, left Shift | Walk, look, sprint |
 | Left click, 1, 2, 3, R | Attack, select pistol, axe or shotgun, reload |
 | E | Take the shotgun, open the nearest cache or take one plank |
-| Hold E at the west opening | Fit a board in three uninterrupted seconds |
+| Hold E at a clear opening | Fit a board in three uninterrupted seconds |
 | Q | Leave the carried plank at your feet |
 | P, T | Pause or resume, reset to the start screen |
 | L, H, K | Toggle diagnostic work lights, change HUD size, request a viewport capture |
@@ -44,7 +44,7 @@ Tests/run.sh -O2 -DNDEBUG
 Tests/run.sh -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 ```
 
-The [game](docs/game.md), [technical](docs/technical.md) and [art](docs/art.md) plans describe the larger siege. This drill stops before wave two. The side gate stays defended, and the axe rack is a landmark. Finished assets, later threats, traps and power restoration remain outside the drill.
+The [game](docs/game.md), [technical](docs/technical.md) and [art](docs/art.md) plans describe the larger siege. This drill stops before wave two. The side gate stays defended unless you run the [split assault check](docs/greybox-tests.md#play-and-collision). The axe rack is a landmark. Finished assets, later threats, traps and power restoration remain outside the drill.
 
 ## Accessibility gaps
 

@@ -124,10 +124,10 @@ void AZombGameMode::ResolveAttack(bool bAxe)
         SyncActors();
 }
 
-bool AZombGameMode::DoorClear() const
+bool AZombGameMode::DoorClear(Zomb::Entrance Door) const
 {
     for (const auto& Enemy : Walkers)
-        if (Enemy && Zomb::OccupiesDoor(Zomb::Position(Enemy->Feet())))
+        if (Enemy && Zomb::OccupiesDoor(Zomb::Position(Enemy->Feet()), Door))
             return false;
     return true;
 }
@@ -140,8 +140,10 @@ AZombGameMode::Focus AZombGameMode::FindUse() const
 
     const FVector Feet = Player->Feet();
     const auto& State = Run.State();
-    if (State.CarriedPlank >= 0 && State.Boards[0] == 0 && Zomb::InRepairRange(Zomb::Position(Feet)))
-        return {Action::Repair};
+    if (State.CarriedPlank >= 0)
+        for (auto Door : {Zomb::Entrance::West, Zomb::Entrance::Side})
+            if (State.BoardsAt(Door)[0] == 0 && Zomb::InRepairRange(Zomb::Position(Feet), Door))
+                return {Action::Repair, -1, Door};
 
     // Nearest reachable supply wins. Tracing to its top keeps the two
     // floors and opposite sides of a wall from sharing an interaction.
@@ -186,8 +188,8 @@ void AZombGameMode::Use()
     switch (Selection.Kind)
     {
     case Action::Repair:
-        bRepairHeld = DoorClear();
-        Run.Advance(0, {bRepairHeld, true, bRepairHeld, false});
+        bRepairHeld = DoorClear(Selection.Door);
+        Run.Advance(0, {bRepairHeld, true, bRepairHeld, false, Selection.Door});
         break;
     case Action::Plank:
         if (Run.PickUp(Selection.Id))
@@ -231,10 +233,11 @@ void AZombGameMode::Drop()
 
 FString AZombGameMode::Prompt() const
 {
-    switch (FindUse().Kind)
+    const Focus Selection = FindUse();
+    switch (Selection.Kind)
     {
     case Action::Repair:
-        return DoorClear() ? TEXT("Hold E   /   Fit board   3 s") : TEXT("Clear the threshold first");
+        return DoorClear(Selection.Door) ? TEXT("Hold E   /   Fit board   3 s") : TEXT("Clear the threshold first");
     case Action::Plank:
         return TEXT("E   /   Take plank");
     case Action::Breaker:

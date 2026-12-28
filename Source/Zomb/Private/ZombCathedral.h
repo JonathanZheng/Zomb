@@ -112,5 +112,9 @@ private:
     TObjectPtr<USceneComponent> WallShotgun;
     UPROPERTY()
     TObjectPtr<UBoxComponent> WestBlocker;
+    UPROPERTY()
+    TObjectPtr<UBoxComponent> SideBlocker;
+    UPROPERTY()
+    TArray<TObjectPtr<UStaticMeshComponent>> SideBoards;
     std::array<int, 2> LastBoards{-1, -1};
 };

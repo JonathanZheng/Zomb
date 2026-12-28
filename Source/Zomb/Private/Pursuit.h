@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CathedralLayout.h"
+#include "Encounter.h"
 
 #include <cstddef>
 #include <functional>
@@ -12,11 +13,13 @@ inline constexpr double ProbeLift = 106;
 inline constexpr double ProbeRadius = 33;
 inline constexpr double ProbeHalfHeight = 71;
 
-// The two exterior lanes have separate queues. Only the first member of each
-// lane may attack. The interior graph has no edge back through the grille.
-Point QueueSlot(int WalkerId, int Ahead);
-bool OccupiesDoor(Point Feet);
-bool InRepairRange(Point Feet);
+// Depth is positive inside the nave. Each entrance has two independent queues.
+// The first member attacks until the boards fall, then heads through the grille.
+Point ApproachPoint(Entrance Door, int Lane, double Depth);
+Point QueueSlot(int Lane, int Ahead, Entrance Door = Entrance::West);
+bool Entered(Point Feet, Entrance Door);
+bool OccupiesDoor(Point Feet, Entrance Door = Entrance::West);
+bool InRepairRange(Point Feet, Entrance Door = Entrance::West);
 
 // Fixed greybox walkways, with a fresh capsule sweep at either end. Never
 // assume the nearest node is on the same side of a stair wall as the actor.

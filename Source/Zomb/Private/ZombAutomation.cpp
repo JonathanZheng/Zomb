@@ -3,6 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "CollisionQueryParams.h"
+#include "CollisionShape.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Engine/Engine.h"
@@ -538,17 +539,49 @@ bool FZombWorldSmoke::RunTest(const FString& Parameters)
     CheckSag(true);
     Mode->Scene()->Sync(Mode->Drill().State());
     CheckSag(false);
-    auto Open = Mode->Drill().State();
-    Open.Boards = {0, 0};
-    for (int32 Pass = 0; Pass < 10; ++Pass)
+    // Keep the same collision components across all cycles. The first plank
+    // must stop a full walker capsule even with the upper board still absent.
+    const Zomb::Routes Paths(Plan);
+    for (auto Door : {Zomb::Entrance::West, Zomb::Entrance::Side})
     {
-        Mode->Scene()->Sync(Open);
-        TestFalse(TEXT("Infected can enter"), Blocked(ECC_GameTraceChannel1));
-        TestFalse(TEXT("No invisible board"), Blocked(ECC_Visibility));
-        TestTrue(TEXT("Player stays inside"), Blocked(ECC_Pawn));
-        Mode->Scene()->Sync(Mode->Drill().State());
-        TestTrue(TEXT("Restored collision"), Blocked(ECC_GameTraceChannel1));
-        TestTrue(TEXT("Restored board intercepts shots"), Blocked(ECC_Visibility));
+        const FVector Base = Zomb::World(Door == Zomb::Entrance::West ? Plan.WestDoor : Plan.SideGate);
+        const auto CanEnter = [&]()
+        {
+            const FVector Lift(0, 62, 91); // Sweep the lane opposite the waiting walker.
+            return !World->SweepTestByChannel(Base + Lift - FVector(100, 0, 0), Base + Lift + FVector(100, 0, 0),
+                FQuat::Identity, ECC_GameTraceChannel1, FCollisionShape::MakeCapsule(34, 88));
+        };
+        const FVector Slot = Zomb::World(Zomb::QueueSlot(0, 0, Door)) + FVector(0, 0, 91);
+        auto* Waiting = World->SpawnActor<AZombWalker>(Slot, FRotator::ZeroRotator);
+        if (!TestNotNull(TEXT("Waiting walker"), Waiting))
+            return false;
+        Waiting->Assemble(*Mode->Scene(), 0);
+        Zomb::Encounter Cycle;
+        for (int32 Pass = 0; Pass < 10; ++Pass)
+        {
+            Cycle.Restart({Door});
+            Cycle.Advance(17'000'000, {}, {Zomb::Target::Board});
+            Mode->Scene()->Sync(Cycle.State());
+            Waiting->Pursue(Cycle, Paths, Player->Feet(), 0);
+            TestTrue(TEXT("Waiting walker heads inward on breach"),
+                Waiting->ConsumeMovementInputVector().X * (Base.X - Slot.X) > 0);
+            TestTrue(TEXT("Infected can enter"), CanEnter());
+            TestFalse(TEXT("No invisible board"), World->LineTraceTestByChannel(Base + Outside, Base + Inside, ECC_Visibility));
+            TestTrue(TEXT("Player stays inside"), World->LineTraceTestByChannel(Base + Outside, Base + Inside, ECC_Pawn));
+            Waiting->SetActorLocation(Zomb::World(Zomb::QueueSlot(0, 1, Door)) + FVector(0, 0, 91));
+            const bool bClear = !Zomb::OccupiesDoor(Zomb::Position(Waiting->Feet()), Door);
+            Cycle.PickUp(0);
+            Cycle.Advance(Zomb::Encounter::RepairDurationUs, {true, true, bClear, false, Door});
+            Mode->Scene()->Sync(Cycle.State());
+            TestFalse(TEXT("Inner board stops infected"), CanEnter());
+            Waiting->SetActorLocation(Slot);
+            TestTrue(TEXT("Walker switches back to attacking the board"),
+                Waiting->Pursue(Cycle, Paths, Player->Feet(), 0) == Zomb::Target::Board);
+            Mode->Scene()->Sync(Mode->Drill().State());
+            TestTrue(TEXT("Restored board intercepts shots"),
+                World->LineTraceTestByChannel(Base + Outside, Base + Inside, ECC_Visibility));
+        }
+        Waiting->Destroy();
     }
 
     Mode->StartDrill();
@@ -566,6 +599,71 @@ bool FZombWorldSmoke::RunTest(const FString& Parameters)
     TestEqual(TEXT("Reset ammunition"), Mode->Drill().State().Loaded, 12);
     TestTrue(TEXT("Reset time"), Mode->Drill().State().ElapsedUs == 0);
     return !HasAnyErrors();
+}
+
+// Start one walker per entrance. Move the defender between test positions
+// while the attackers move, hit, breach and pursue on real game frames.
+DEFINE_LATENT_AUTOMATION_COMMAND_ONE_PARAMETER(FZombBothEntrances, FAutomationTestBase*, Test);
+
+bool FZombBothEntrances::Update()
+{
+    auto* World = GameWorld();
+    auto* Mode = World ? World->GetAuthGameMode<AZombGameMode>() : nullptr;
+    auto* Player = World ? Cast<AZombPlayer>(UGameplayStatics::GetPlayerCharacter(World, 0)) : nullptr;
+    if (!Test->TestNotNull(TEXT("Game mode"), Mode) || !Test->TestNotNull(TEXT("Defender"), Player))
+        return true;
+    const auto& State = Mode->Drill().State();
+    const double GateX = Zomb::Cathedral().SideGate.X;
+    if (GetCurrentRunTime() > 60 || State.ElapsedUs > 35'000'000)
+        Test->AddError(TEXT("Timed out waiting for both attackers to enter and the side repair to finish"));
+    else if (Mode->Preparing())
+    {
+        Mode->StartAssault({Zomb::Entrance::West, Zomb::Entrance::Side});
+        Player->SetActorLocation({112, -130, 91});
+        Mode->Use();
+        Test->TestEqual(TEXT("Picked up west plank"), State.CarriedPlank, 0);
+        Player->SetActorLocation({GateX - 160, 0, 91});
+        return false;
+    }
+    else if (State.FirstRepairUs >= 0)
+    {
+        Test->TestTrue(TEXT("Side repair leaves west open"),
+            State.SideBoards[1] == 60 && Mode->Drill().Breached() && State.CarriedPlank == -1);
+    }
+    else
+    {
+        if (State.SideBoards[0] == 0 && State.SideBoards[1] > 0 && Player->Feet().X > GateX - 200)
+        {
+            Test->TestEqual(TEXT("Occupied threshold prompt"), Mode->Prompt(), FString(TEXT("Clear the threshold first")));
+            Mode->Use();
+            Test->TestTrue(TEXT("Blocked repair keeps the plank"), State.Planks[0] == Zomb::PlankState::Carried);
+            Player->SetActorLocation({GateX / 2, 0, 91});
+        }
+        if (Mode->Drill().Breached() && Mode->Drill().Breached(Zomb::Entrance::Side) && State.RepairUs == 0)
+        {
+            int32 Inside = 0;
+            for (TActorIterator<AZombWalker> It(World); It; ++It)
+                if (!It->IsOutside() && It->Feet().X > 750 && It->Feet().X < GateX - 750)
+                    ++Inside;
+            if (Inside == 2)
+            {
+                Player->SetActorLocation({GateX - 160, 0, 91});
+                Mode->Use();
+            }
+        }
+        return false;
+    }
+    Mode->RestartDrill();
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZombEntrancesSmoke, "Zomb.Greybox.Entrances",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FZombEntrancesSmoke::RunTest(const FString& Parameters)
+{
+    AddCommand(new FZombBothEntrances(this));
+    return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZombPlaySmoke, "Zomb.Greybox.Play",

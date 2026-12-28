@@ -34,6 +34,7 @@ public:
     FString Prompt() const;
 
     void StartDrill();
+    void StartAssault(const Zomb::SpawnPlan& Plan);
     void RestartDrill();
     void PauseDrill();
     void ToggleLights();
@@ -54,11 +55,12 @@ private:
     {
         Action Kind = Action::None;
         int32 Id = -1;
+        Zomb::Entrance Door = Zomb::Entrance::West;
     };
 
     AZombPlayer* Defender() const;
     Focus FindUse() const;
-    bool DoorClear() const;
+    bool DoorClear(Zomb::Entrance Door) const;
     void SyncActors();
     void ResolveAttack(bool bAxe);
     FHitResult TraceShot(const AZombPlayer& Player, FVector Aim) const;

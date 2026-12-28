@@ -232,3 +232,27 @@ All 16 pairs of full-resolution captures were inspected, with three stationary w
 | Gallery across nave | 1797.6, 660, 663 | 215, -15 |
 | Stair A / B | 138 / 2262, 380, 160 | 180 / 0, 15 |
 | Repair | 128, -30, 160 | 180, -10 |
+
+## Mini map
+
+[Mini map tests](../Tests/MiniMapTests.cpp) check the plan cut from the cathedral blocks: both entrances are open on the ground and walled above, no route node sits inside a mapped wall, each tower has a flight from each floor, the map marks fit the panel and the panel stays clear of the centred captions at the large HUD size. Attackers are not part of the plan.
+
+Frame time on an Apple M3 with 16 GB, on mains with Low Power Mode off, in an editor-hosted game rendered offscreen at 2880 x 1864 with 50% scale and no frame cap. A temporary command in one build turned the map off (the layout before this change) or on. Each run restarted wave five with seed 51, turned the view at the same rate and timed 7 s of live play after 2 s. The order was on, off, off, on, off, on, on, off.
+
+| Map | Mean frame ms, four runs | Frame p50 ms | Frame p95 ms |
+| --- | --- | --- | --- |
+| Off | 33.77, 33.17, 31.59, 29.29 | 32.65, 33.14, 31.47, 29.33 | 39.84, 37.48, 35.74, 32.85 |
+| On | 33.89, 33.12, 31.13, 31.22 | 33.76, 32.92, 30.98, 30.72 | 39.27, 37.74, 34.91, 41.30 |
+
+The means of the four runs were 31.96 ms off and 32.34 ms on. That 0.39 ms gap is smaller than the spread between runs of the same kind (4.5 ms). Drawing the map took 0.13 ms of game thread time per frame. Offscreen rates are not comparable with the windowed `play` numbers above.
+
+Screenshots at 1440 x 900, default HUD then large:
+
+![Both entrances under attack](minimap/attacked.jpg)
+![Both entrances breached](minimap/breached.jpg)
+![The gallery plan](minimap/gallery.jpg)
+![Large HUD, paused beside the breaker](minimap/large-paused.jpg)
+
+The trap caption sits under the entrance panels. This capture forces the caption on to show where it lands:
+
+![Trap caption under the panels at the large HUD](minimap/trap-caption.jpg)

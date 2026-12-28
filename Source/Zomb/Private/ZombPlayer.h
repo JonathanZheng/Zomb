@@ -42,5 +42,7 @@ private:
     UPROPERTY()
     TObjectPtr<USceneComponent> Axe;
     UPROPERTY()
+    TObjectPtr<USceneComponent> Shotgun;
+    UPROPERTY()
     TObjectPtr<UStaticMeshComponent> Plank;
 };

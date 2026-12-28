@@ -29,6 +29,8 @@ AZombPlayer::AZombPlayer()
     Pistol->SetupAttachment(Camera);
     Axe = CreateDefaultSubobject<USceneComponent>(TEXT("Axe"));
     Axe->SetupAttachment(Camera);
+    Shotgun = CreateDefaultSubobject<USceneComponent>(TEXT("Shotgun"));
+    Shotgun->SetupAttachment(Camera);
 }
 
 void AZombPlayer::BeginPlay()
@@ -47,15 +49,17 @@ void AZombPlayer::BeginPlay()
     Scene.Part(Axe, {0, 0, 0}, {4, 4, 48}, {159, 106, 68});
     Scene.Part(Axe, {5, 0, 19}, {17, 6, 10}, Steel);
     Scene.Part(Axe, {12, 0, 19}, {4, 4, 14}, {190, 195, 202});
+    Scene.AddShotgun(Shotgun);
     Plank = Scene.Part(Camera, {34, -23, -20}, {67, 8, 10}, {237, 168, 78});
     Plank->SetRelativeRotation(FRotator(5, 8, 0));
     Plank->SetVisibility(false);
     // There is no body to cast a matching shadow.
-    for (auto* Held : {Pistol.Get(), Axe.Get()})
+    for (auto* Held : {Pistol.Get(), Axe.Get(), Shotgun.Get()})
         for (auto& Piece : Held->GetAttachChildren())
             CastChecked<UStaticMeshComponent>(Piece)->SetCastShadow(false);
     Plank->SetCastShadow(false);
     Axe->SetVisibility(false, true);
+    Shotgun->SetVisibility(false, true);
 }
 
 void AZombPlayer::SetupPlayerInputComponent(UInputComponent* Input)
@@ -75,6 +79,7 @@ void AZombPlayer::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindAction(TEXT("Attack"), IE_Pressed, Mode.Get(), &AZombGameMode::Attack);
     Input->BindAction(TEXT("Pistol"), IE_Pressed, Mode.Get(), &AZombGameMode::EquipPistol);
     Input->BindAction(TEXT("Axe"), IE_Pressed, Mode.Get(), &AZombGameMode::EquipAxe);
+    Input->BindAction(TEXT("Shotgun"), IE_Pressed, Mode.Get(), &AZombGameMode::EquipShotgun);
     Input->BindAction(TEXT("Reload"), IE_Pressed, Mode.Get(), &AZombGameMode::Reload);
     Input->BindAction(TEXT("Interact"), IE_Pressed, Mode.Get(), &AZombGameMode::Use);
     Input->BindAction(TEXT("Interact"), IE_Released, Mode.Get(), &AZombGameMode::Release).bExecuteWhenPaused = true;
@@ -149,15 +154,19 @@ void AZombPlayer::Tick(float DeltaSeconds)
         bSprint = false;
     GetCharacterMovement()->MaxWalkSpeed = bSprint && Mode->CanSprint() ? 600.f : 360.f;
 
-    const bool bPistol = State.Equipped == Zomb::Weapon::Pistol;
-    Pistol->SetVisibility(bPistol, true);
-    Axe->SetVisibility(!bPistol && State.CarriedPlank < 0, true);
+    // A plank fills both hands, so the two-handed weapons go away.
+    const bool bHandsFree = State.CarriedPlank < 0;
+    Pistol->SetVisibility(State.Equipped == Zomb::Weapon::Pistol, true);
+    Axe->SetVisibility(State.Equipped == Zomb::Weapon::Axe && bHandsFree, true);
+    Shotgun->SetVisibility(State.Equipped == Zomb::Weapon::Shotgun && bHandsFree, true);
     Plank->SetVisibility(State.CarriedPlank >= 0);
 
     const bool bReload = State.ReloadUntilUs > State.ElapsedUs;
     const float Kick = FMath::Clamp(static_cast<float>(State.NextAttackUs - State.ElapsedUs) / 250000.f, 0.f, 1.f);
     Pistol->SetRelativeLocationAndRotation({23, 13, bReload ? -23.0 : -12.0},
         FRotator(bReload ? -30.f : Kick * 6.f, -4, 0));
+    Shotgun->SetRelativeLocationAndRotation({(bReload ? 22.0 : 28.0) - Kick * 6, 14, bReload ? -22.0 : -16.0},
+        FRotator(bReload ? 24.f : Kick * 9.f, -4, bReload ? -35.f : 0.f));
     const double Arc = FMath::Sin(PI * Mode->SwingPhase());
     Axe->SetRelativeLocationAndRotation({31 + 52 * Arc, 22 - 22 * Arc, -24 + 31 * Arc},
         FRotator(-8 - 85 * Arc, -20 + 20 * Arc, 12));

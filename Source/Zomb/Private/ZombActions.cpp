@@ -19,6 +19,12 @@ void AZombGameMode::EquipAxe()
         Run.Equip(Zomb::Weapon::Axe);
 }
 
+void AZombGameMode::EquipShotgun()
+{
+    if (Active() && Run.Equip(Zomb::Weapon::Shotgun))
+        bSwingPending = false;
+}
+
 void AZombGameMode::Reload()
 {
     if (Active())
@@ -39,11 +45,53 @@ void AZombGameMode::Attack()
     const auto& State = Run.State();
     if (State.Equipped == Zomb::Weapon::Pistol)
         ResolveAttack(false);
+    else if (State.Equipped == Zomb::Weapon::Shotgun)
+        FireShotgun();
     else if (State.CarriedPlank < 0 && State.NextAttackUs <= State.ElapsedUs && Run.Stamina() >= 25)
     {
         SwingStartUs = State.ElapsedUs;
         bSwingPending = true;
     }
+}
+
+// The aim point comes from the eyes. Anything between it and the muzzle stops the shot.
+FHitResult AZombGameMode::TraceShot(const AZombPlayer& Player, FVector Aim) const
+{
+    const FVector Eye = Player.AimOrigin();
+    const FCollisionQueryParams Query(SCENE_QUERY_STAT(ZombAim), false, &Player);
+    FHitResult Contact;
+    if (GetWorld()->LineTraceSingleByChannel(Contact, Eye, Player.Muzzle(), ECC_Visibility, Query))
+        return Contact;
+    const FVector Far = Eye + Aim * 8000;
+    GetWorld()->LineTraceSingleByChannel(Contact, Eye, Far, ECC_Visibility, Query);
+    const FVector Target = Contact.bBlockingHit ? Contact.ImpactPoint : Far;
+    FHitResult Block;
+    if (GetWorld()->LineTraceSingleByChannel(Block, Player.Muzzle(), Target, ECC_Visibility, Query)
+        && Block.GetActor() != Contact.GetActor())
+        return Block;
+    return Contact;
+}
+
+void AZombGameMode::FireShotgun()
+{
+    const auto* Player = Defender();
+    if (!Player)
+        return;
+    // Two fixed rings, 4 degrees out at the widest. That is 35 cm at 5 m, so
+    // a whole blast only lands up close.
+    Zomb::Pellets Struck{};
+    const FRotationMatrix View(Player->GetControlRotation());
+    for (std::size_t I = 0; I < Struck.size(); ++I)
+    {
+        const double Turn = UE_DOUBLE_TWO_PI * static_cast<double>(I) / static_cast<double>(Struck.size());
+        const double Slope = FMath::Tan(FMath::DegreesToRadians(I % 2 ? 4.0 : 1.6));
+        const FVector Aim = View.GetScaledAxis(EAxis::X) + Slope *
+            (FMath::Cos(Turn) * View.GetScaledAxis(EAxis::Y) + FMath::Sin(Turn) * View.GetScaledAxis(EAxis::Z));
+        const auto* Enemy = Cast<AZombWalker>(TraceShot(*Player, Aim.GetSafeNormal()).GetActor());
+        Struck[I] = Enemy ? Enemy->Id() : -1;
+    }
+    if (Run.FireShotgun(Struck))
+        SyncActors();
 }
 
 void AZombGameMode::ResolveAttack(bool bAxe)
@@ -52,26 +100,20 @@ void AZombGameMode::ResolveAttack(bool bAxe)
     if (!Player)
         return;
 
-    const FVector Eye = Player->AimOrigin();
     const FVector Aim = Player->GetControlRotation().Vector();
-    FCollisionQueryParams Query(SCENE_QUERY_STAT(ZombAim), false, Player);
     FHitResult Contact;
     if (bAxe)
     {
+        const FVector Eye = Player->AimOrigin();
+        const FCollisionQueryParams Query(SCENE_QUERY_STAT(ZombAim), false, Player);
         // Exactly one sweep at the contact pose. The closest blocking hit
         // consumes this swing, including a rail or a remaining board.
         GetWorld()->SweepSingleByChannel(Contact, Eye, Eye + Aim * 102, FQuat::Identity,
             ECC_Visibility, FCollisionShape::MakeSphere(14.f), Query);
     }
-    else if (!GetWorld()->LineTraceSingleByChannel(Contact, Eye, Player->Muzzle(), ECC_Visibility, Query))
+    else
     {
-        const FVector Far = Eye + Aim * 8000;
-        GetWorld()->LineTraceSingleByChannel(Contact, Eye, Far, ECC_Visibility, Query);
-        const FVector Target = Contact.bBlockingHit ? Contact.ImpactPoint : Far;
-        FHitResult Block;
-        if (GetWorld()->LineTraceSingleByChannel(Block, Player->Muzzle(), Target, ECC_Visibility, Query)
-            && Block.GetActor() != Contact.GetActor())
-            Contact = Block;
+        Contact = TraceShot(*Player, Aim);
     }
 
     const auto* Enemy = Cast<AZombWalker>(Contact.GetActor());
@@ -117,6 +159,10 @@ AZombGameMode::Focus AZombGameMode::FindUse() const
         }
     };
     const auto& Plan = Zomb::Cathedral();
+    // The shotgun hangs over the vestry cache. An equal distance goes to the first
+    // one considered, so the gun comes off the wall before the cache opens.
+    if (!State.HasShotgun)
+        Consider(Zomb::World(Plan.Vestry) + FVector(0, 0, 65), {Action::Shotgun});
     if (!Run.Claimed(Zomb::Cache::Breaker))
         Consider(Zomb::World(Plan.Breaker) + FVector(0, 0, 65), {Action::Breaker});
     if (!Run.Claimed(Zomb::Cache::Vestry))
@@ -155,6 +201,10 @@ void AZombGameMode::Use()
         if (Run.Claim(Zomb::Cache::Vestry))
             RecordPose(TEXT("vestry cache"));
         break;
+    case Action::Shotgun:
+        if (Run.TakeShotgun())
+            RecordPose(TEXT("took shotgun"));
+        break;
     case Action::None:
         return;
     }
@@ -191,12 +241,22 @@ FString AZombGameMode::Prompt() const
         return TEXT("E   /   Open breaker cache");
     case Action::Vestry:
         return TEXT("E   /   Open vestry cache");
+    case Action::Shotgun:
+        return TEXT("E   /   Take shotgun");
     case Action::None:
         break;
     }
 
     if (Run.State().CarriedPlank >= 0)
         return TEXT("Carrying plank    Q   /   Drop");
+    if (Run.State().Equipped == Zomb::Weapon::Shotgun)
+    {
+        if (Run.State().ReloadUntilUs)
+            return Run.State().Shells > 0 ? TEXT("Loading shells   /   Fire to stop") : TEXT("Loading shells");
+        if (Run.State().Shells == 0)
+            return Run.State().ShellReserve > 0 ? TEXT("R   /   Load shells") : TEXT("2   /   Equip axe");
+        return {};
+    }
     if (Run.State().ReloadUntilUs)
         return TEXT("Reloading");
     if (Run.State().Equipped == Zomb::Weapon::Pistol && Run.State().Loaded == 0)

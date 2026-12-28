@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "DrillAudio.h"
 #include "DrillClock.h"
 #include "DrillProfile.h"
 #include "Encounter.h"
@@ -11,6 +12,9 @@ class APlayerStart;
 class AZombCathedral;
 class AZombPlayer;
 class AZombWalker;
+class UAudioComponent;
+class USoundAttenuation;
+class USoundWave;
 
 UCLASS()
 class AZombGameMode final : public AGameModeBase
@@ -29,6 +33,7 @@ public:
     bool Active() const;
     bool LargeHud() const { return bLargeHud; }
     bool LightsOn() const { return bLights; }
+    bool BellCaption() const;
     bool CanSprint() const { return Run.CanSprint() && !bSwingPending; }
     float SwingPhase() const;
     FString Prompt() const;
@@ -64,6 +69,14 @@ private:
     void ResolveAttack(bool bAxe);
     void RecordPose(const TCHAR* Event) const;
     void SampleProfile(int64 Before);
+    void LoadDrillAudio();
+    USoundWave* Wave(Zomb::Cue Sound) const;
+    void PlayCue(Zomb::Cue Sound, FVector Where, float Volume = 1.f, float Pitch = 1.f);
+    void StopDrillCues();
+    void SetPowerAudio();
+    void PlayBell();
+    void PlayBoardChange(Zomb::Entrance Entrance, std::size_t Index, int OldHealth, int NewHealth, bool bBreach);
+    void PlayMovementAudio(const AZombPlayer& Player);
 
     UPROPERTY()
     TObjectPtr<AZombCathedral> Cathedral;
@@ -71,11 +84,23 @@ private:
     TObjectPtr<APlayerStart> StartPoint;
     UPROPERTY()
     TArray<TObjectPtr<AZombWalker>> Walkers;
+    UPROPERTY()
+    TArray<TObjectPtr<USoundWave>> Waves;
+    UPROPERTY()
+    TObjectPtr<USoundAttenuation> SoundSpace;
+    UPROPERTY()
+    TObjectPtr<UAudioComponent> PowerAudio;
+    TArray<TWeakObjectPtr<UAudioComponent>> OneShots;
 
     Zomb::Encounter Run;
+    Zomb::Footfalls PlayerSteps;
+    std::array<Zomb::Footfalls, Zomb::WalkerCount> EnemySteps;
+    std::array<int64, Zomb::WalkerCount> LastLungeUs{};
     Zomb::DrillProfile Profile;
     Zomb::DrillClock Clock;
     int64 SwingStartUs = -1;
+    int64 LastDryFireUs = -1;
+    int64 LastBellUs = -1;
     bool bSwingPending = false;
     bool bStarted = false;
     bool bRepairHeld = false;

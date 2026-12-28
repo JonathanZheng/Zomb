@@ -1,5 +1,6 @@
 #include "ZombGameMode.h"
 
+#include "BoardAudio.h"
 #include "CollisionShape.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
@@ -66,6 +67,11 @@ bool AZombGameMode::Active() const
     return bStarted && Run.State().Result == Zomb::Outcome::Running && !UGameplayStatics::IsGamePaused(this);
 }
 
+bool AZombGameMode::BellCaption() const
+{
+    return LastBellUs >= 0 && Run.State().ElapsedUs - LastBellUs < 2'000'000;
+}
+
 void AZombGameMode::StartDrill()
 {
     Zomb::SpawnPlan Plan{};
@@ -86,8 +92,13 @@ void AZombGameMode::StartAssault(const Zomb::SpawnPlan& Plan)
         return;
 
     Run.Restart(Plan);
+    LastLungeUs.fill(-1);
     bStarted = true;
+    if (!SoundSpace)
+        LoadDrillAudio();
+    SetPowerAudio();
     SyncActors();
+    PlayBell();
     RecordPose(TEXT("assault"));
 }
 
@@ -101,15 +112,20 @@ void AZombGameMode::RestartDrill()
         Enemy = nullptr;
     }
     Run.Restart();
+    StopDrillCues();
     Profile = {};
     bStarted = false;
     bLights = true;
     bSwingPending = bRepairHeld = false;
     SwingStartUs = -1;
+    LastDryFireUs = LastBellUs = -1;
+    PlayerSteps = {};
+    EnemySteps = {};
     Clock = {};
     Cathedral->ResetPlanks();
     Cathedral->Sync(Run.State());
     Cathedral->SetWorkLights(bLights);
+    SetPowerAudio();
     if (auto* Player = Defender())
     {
         Player->StopInput();
@@ -135,6 +151,9 @@ void AZombGameMode::ToggleLights()
 {
     bLights = !bLights;
     Cathedral->SetWorkLights(bLights);
+    SetPowerAudio();
+    if (!bLights)
+        PlayCue(Zomb::Cue::PowerTrip, Zomb::World(Zomb::Cathedral().Breaker) + FVector(0, 0, 90), 0.55f);
     RecordPose(bLights ? TEXT("work lights") : TEXT("emergency lights"));
 }
 
@@ -227,12 +246,39 @@ void AZombGameMode::Tick(float DeltaSeconds)
     if (!bNear || !bClear)
         bRepairHeld = false;
 
+    const auto BeforeContacts = State.Walkers;
+    const Zomb::BoardAudioSnapshot BeforeBoards(State);
     Run.Advance(Clock.Tick(DeltaSeconds, FApp::GetDeltaTime()),
         {bRepairHeld, bNear, bClear, Player->Sprinting(), Door}, Contacts);
+    BeforeBoards.ForEachChange(State, [this](Zomb::Entrance Entrance, std::size_t Index,
+        int OldHealth, int NewHealth, bool bBreach)
+    {
+        PlayBoardChange(Entrance, Index, OldHealth, NewHealth, bBreach);
+    });
+    bool bNewPair = false;
+    for (int32 I = 0; I < Walkers.Num(); ++I)
+    {
+        const auto& Old = BeforeContacts[I];
+        const auto& Now = State.Walkers[I];
+        bNewPair |= !Old.Spawned && Now.Spawned;
+        if (!Walkers[I])
+            continue;
+        if (Now.Tell.Aim != Zomb::Target::None && Now.Tell.DueUs != Old.Tell.DueUs &&
+            (LastLungeUs[I] < 0 || State.ElapsedUs - LastLungeUs[I] >= Zomb::Encounter::WalkerCooldownUs))
+        {
+            LastLungeUs[I] = State.ElapsedUs;
+            PlayCue(Zomb::Cue::Lunge, Walkers[I]->GetActorLocation(), 0.72f);
+        }
+        if (Now.LastAttackUs != Old.LastAttackUs && Contacts[I] == Zomb::Target::Player)
+            PlayCue(Zomb::Cue::Impact, Player->AimOrigin(), 0.9f, 0.83f);
+    }
+    if (bNewPair)
+        PlayBell();
     // A press lost to damage or obstruction must be repeated.
     if (State.CarriedPlank < 0 || State.Health != Health || State.BoardsAt(Door) != Boards)
         bRepairHeld = false;
     SyncActors();
+    PlayMovementAudio(*Player);
 
     if (Before < Zomb::Encounter::AssaultUs && State.ElapsedUs >= Zomb::Encounter::AssaultUs)
         RecordPose(TEXT("lull"));

@@ -49,6 +49,7 @@ void AZombHUD::DrawHUD()
     const auto& Drill = Mode->Drill();
     const auto& State = Drill.State();
     const bool bOpen = Drill.Breached();
+    const bool bSideOpen = Drill.Breached(Zomb::Entrance::Side);
     const bool bLull = State.ElapsedUs >= Zomb::Encounter::AssaultUs;
     const bool bEnded = State.Result != Zomb::Outcome::Running;
     const bool bPaused = UGameplayStatics::IsGamePaused(this);
@@ -60,6 +61,11 @@ void AZombHUD::DrawHUD()
     {
         Box(43 + 111 * I, 73, 103, 8, FLinearColor(0.19f, 0.22f, 0.24f));
         Box(43 + 111 * I, 73, 103 * State.Boards[I] / 60.f, 8, Amber);
+    }
+    if (bSideOpen)
+    {
+        Box(26, 108, 248, 44, Dark);
+        Label(TEXT("SIDE GATE   /   BREACHED"), 39, 119, 222, 21, Red);
     }
     Box(CX - 157, 24, 314, 51, Dark);
     Label(FString::Printf(TEXT("%s    %05.1f / 115 s"), bLull ? TEXT("LULL") : TEXT("WAVE  1"),
@@ -107,6 +113,11 @@ void AZombHUD::DrawHUD()
     }
 
     bool bHit = false;
+    if (Mode->BellCaption())
+    {
+        Box(CX - 122, 82, 244, 29, Dark);
+        Label(TEXT("BELL  /  INCOMING WALKERS"), CX - 112, 88, 224, 17, Amber);
+    }
     for (const auto& Enemy : State.Walkers)
         bHit |= Enemy.LastHitUs >= 0 && State.ElapsedUs - Enemy.LastHitUs < 130'000;
     Box(CX - 3, CY - 3, 6, 6, Dark);
@@ -138,7 +149,7 @@ void AZombHUD::DrawHUD()
     const bool bRepaired = State.FirstRepairUs >= 0;
     Box(CX - 233, Height - 76, 466, 50, Dark);
     Label(bRepaired ? TEXT("Board fitted    /    Survive until 115 s") :
-        bOpen ? TEXT("Clear the breach and fit a plank") :
+        (bOpen || bSideOpen) ? TEXT("Clear the breach and fit a plank") :
         State.Boards[0] == 0 ? TEXT("Take a plank and replace the board") : TEXT("Hold west until a board breaks"),
         CX - 213, Height - 63, 426, 24, bRepaired ? Green : Amber);
 }

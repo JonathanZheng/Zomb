@@ -52,4 +52,4 @@ These options from the [game plan](docs/game.md#playtest-gates) are missing. Add
 - Keys and mouse buttons cannot be remapped. Mouse sensitivity and vertical inversion have no setting.
 - The field of view is fixed at 90 degrees horizontally.
 - Taking damage only lowers the health number and shows a thin bar at the top right. Nothing indicates its direction.
-- There is no audio, so no sound backs up the visual cues, and there are no captions.
+- Bell and breach cues have captions. Enemy, weapon and pickup sounds have no captions.

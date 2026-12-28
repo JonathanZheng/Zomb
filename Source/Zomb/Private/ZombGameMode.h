@@ -37,6 +37,7 @@ public:
     FString BreachCaption() const;
     FString Bearing(Zomb::Entrance Door) const; // Where that entrance is from the defender's view.
     bool CanSprint() const { return Run.CanSprint() && !bSwingPending; }
+    int64 PistolShotUs() const { return LastPistolShotUs; }
     float SwingPhase() const;
     FString Prompt() const;
     static FString Objective(const Zomb::Encounter& Run); // The line at the bottom of the HUD.
@@ -108,6 +109,7 @@ private:
     std::array<int64, Zomb::WalkerCount> LastLungeUs{};
     Zomb::DrillProfile Profile;
     Zomb::DrillClock Clock;
+    int64 LastPistolShotUs = -Zomb::Encounter::PistolCooldownUs;
     int64 SwingStartUs = -1;
     int64 LastDryFireUs = -1;
     int64 LastBellUs = -1;

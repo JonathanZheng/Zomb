@@ -1,5 +1,7 @@
 #include "ZombGameMode.h"
 
+#include <algorithm>
+
 #include "CollisionQueryParams.h"
 #include "CollisionShape.h"
 #include "Engine/World.h"
@@ -28,7 +30,8 @@ void AZombGameMode::EquipShotgun()
 void AZombGameMode::Reload()
 {
     const auto* Player = Defender();
-    if (Active() && Run.Reload() && Player)
+    // Shells click home one at a time instead. See Tick.
+    if (Active() && Run.Reload() && Player && Run.State().Equipped == Zomb::Weapon::Pistol)
         PlayCue(Zomb::Cue::Reload, Player->Muzzle(), 0.75f);
 }
 
@@ -80,6 +83,9 @@ void AZombGameMode::FireShotgun()
     const auto* Player = Defender();
     if (!Player)
         return;
+    const auto& State = Run.State();
+    if (State.Shells == 0 && !State.ReloadUntilUs && State.CarriedPlank < 0 && State.ElapsedUs >= State.NextAttackUs)
+        PlayCue(Zomb::Cue::Click, Player->Muzzle(), 0.76f, 0.8f);
     // Two fixed rings, 4 degrees out at the widest. That is 35 cm at 5 m, so
     // a whole blast only lands up close.
     Zomb::Pellets Struck{};
@@ -93,8 +99,18 @@ void AZombGameMode::FireShotgun()
         const auto* Enemy = Cast<AZombWalker>(TraceShot(*Player, Aim.GetSafeNormal()).GetActor());
         Struck[I] = Enemy ? Enemy->Id() : -1;
     }
-    if (Run.FireShotgun(Struck))
-        SyncActors();
+    if (!Run.FireShotgun(Struck))
+        return;
+    // The pistol report, pitched down until there is a shotgun recording.
+    PlayCue(Zomb::Cue::Shot, Player->Muzzle(), 1.f, 0.68f);
+    for (const auto& Enemy : Walkers)
+        if (Enemy && std::find(Struck.begin(), Struck.end(), Enemy->Id()) != Struck.end())
+        {
+            PlayCue(Zomb::Cue::Impact, Enemy->GetActorLocation(), 0.9f, 0.9f);
+            PlayCue(State.Walkers[Enemy->Id()].Health == 0 ? Zomb::Cue::Death : Zomb::Cue::Hurt,
+                Enemy->GetActorLocation(), 0.75f);
+        }
+    SyncActors();
 }
 
 void AZombGameMode::ResolveAttack(bool bAxe)
@@ -241,7 +257,10 @@ void AZombGameMode::Use()
         break;
     case Action::Shotgun:
         if (Run.TakeShotgun())
+        {
+            PlayCue(Zomb::Cue::Wood, Zomb::World(Zomb::Cathedral().Vestry), 0.42f, 1.f);
             RecordPose(TEXT("took shotgun"));
+        }
         break;
     case Action::None:
         return;

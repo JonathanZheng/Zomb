@@ -13,8 +13,10 @@ enum class Weapon { Pistol, Axe };
 enum class Cache { Breaker, Vestry };
 enum class Hit { Miss, Body, Head };
 enum class PlankState { Stored, Staged, Carried, Dropped, Reserved, Used };
+enum class Entrance { West, Side };
 enum class Target { None, Board, Player };
 inline constexpr std::size_t WalkerCount = 6;
+using SpawnPlan = std::array<Entrance, WalkerCount>; // One entrance per ID. Default is all west.
 
 struct Windup
 {
@@ -28,12 +30,15 @@ struct Conditions
     bool InReach = false;
     bool Clear = false;
     bool Sprinting = false; // A sprint request. Carrying forces rest instead.
+    Entrance Door = Entrance::West; // InReach and Clear refer to this threshold.
 };
 
 // Array indices are permanent IDs. Spawned stays true after death.
 // All timestamps are absolute microseconds from the start of the drill.
 struct Walker
 {
+    Entrance Door = Entrance::West;
+    int Lane = 0; // Alternate the two attack slots independently at each entrance.
     int Health = 0;
     bool Spawned = false;
     int LastDamage = 0;
@@ -50,7 +55,11 @@ struct EncounterState
     Outcome Result = Outcome::Running;
     std::int64_t ElapsedUs = 0;
     std::array<Walker, WalkerCount> Walkers{};
-    std::array<int, 2> Boards{60, 60}; // Outer first. Rebuild the inner board first.
+    using BoardPair = std::array<int, 2>; // Outer first. Rebuild the inner board first.
+    BoardPair Boards{60, 60}; // West
+    BoardPair SideBoards{60, 60};
+    BoardPair& BoardsAt(Entrance Door) { return Door == Entrance::West ? Boards : SideBoards; }
+    const BoardPair& BoardsAt(Entrance Door) const { return Door == Entrance::West ? Boards : SideBoards; }
     int Health = 100;
     std::int64_t LastDamageUs = -1;
     Weapon Equipped = Weapon::Pistol;
@@ -62,6 +71,7 @@ struct EncounterState
     // IDs 0 to 1 west, 2 to 3 breaker, 4 to 5 vestry. The caller tracks world positions.
     std::array<PlankState, 6> Planks{PlankState::Staged, PlankState::Staged};
     int CarriedPlank = -1; // Still carried while reserved. -1 means empty hands.
+    Entrance RepairDoor = Entrance::West;
     std::int64_t RepairUs = 0; // Elapsed uninterrupted work on the current board.
     std::int64_t FirstRepairUs = -1; // First completion, retained even if breached again.
 };
@@ -81,13 +91,13 @@ public:
 
     Encounter();
     const EncounterState& State() const { return Run; }
-    void Restart();
+    void Restart(const SpawnPlan& Plan = {});
 
     // Supply one reachable target per walker for this interval. Split at changes.
     // At equal timestamps, resolve contacts, finish uninterrupted work, then score.
     // Zero time only changes the repair reservation. Terminal states freeze.
     void Advance(std::int64_t DeltaUs, Conditions Input = {}, const Targets& InReach = {});
-    bool Breached() const;
+    bool Breached(Entrance Door = Entrance::West) const;
     double Stamina() const; // 0 to 100, tracked internally as integer sprint time.
     bool CanSprint() const;
 

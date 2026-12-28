@@ -73,14 +73,15 @@ Zomb::Target AZombWalker::Pursue(const Zomb::Encounter& Run, const Zomb::Routes&
     const auto& State = Run.State();
     const auto Now = State.ElapsedUs;
     const FVector Here = Feet();
-    const bool bStaggered = Now < State.Walkers[Slot].StaggerUntilUs;
-    if (!bEntered && Here.X >= 45)
+    const auto& Enemy = State.Walkers[Slot];
+    const bool bStaggered = Now < Enemy.StaggerUntilUs;
+    if (!bEntered && Zomb::Entered(Zomb::Position(Here), Enemy.Door))
         bEntered = true;
 
     Target Strike = Target::None;
-    if (!bEntered && !Run.Breached())
+    if (!bEntered && !Run.Breached(Enemy.Door))
     {
-        Destination = Zomb::World(Zomb::QueueSlot(Slot, Ahead));
+        Destination = Zomb::World(Zomb::QueueSlot(Enemy.Lane, Ahead, Enemy.Door));
         if (Ahead == 0 && FVector::Dist2D(Here, Destination) <= 14)
             Strike = Target::Board;
     }
@@ -94,7 +95,7 @@ Zomb::Target AZombWalker::Pursue(const Zomb::Encounter& Run, const Zomb::Routes&
     }
     else if (!bEntered)
     {
-        Destination = {100, Zomb::QueueSlot(Slot, 0).Y, 0};
+        Destination = Zomb::World(Zomb::ApproachPoint(Enemy.Door, Enemy.Lane, 100));
     }
     else if (Now >= ReplanUs || FVector::Dist2D(Here, Destination) < 22)
     {
@@ -110,7 +111,7 @@ Zomb::Target AZombWalker::Pursue(const Zomb::Encounter& Run, const Zomb::Routes&
         GetCharacterMovement()->StopMovementImmediately();
 
     if (Strike == Target::Board)
-        SetActorRotation(FRotator::ZeroRotator);
+        SetActorRotation(FRotator(0, Enemy.Door == Zomb::Entrance::West ? 0 : 180, 0));
     else if (!Direction.IsNearlyZero())
         SetActorRotation(Direction.Rotation());
     return Strike;

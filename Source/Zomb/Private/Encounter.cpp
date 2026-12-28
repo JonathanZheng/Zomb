@@ -29,12 +29,21 @@ int FirstCachePlank(Cache Which)
 
 Encounter::Encounter()
 {
-    Advance(0); // Release the opening pair before the first input.
+    Restart();
 }
 
-void Encounter::Restart()
+void Encounter::Restart(const SpawnPlan& Plan)
 {
-    *this = Encounter{};
+    Run = {};
+    SprintRemainingUs = FullSprintUs;
+    int NextLane[2]{};
+    for (std::size_t Id = 0; Id < Plan.size(); ++Id)
+    {
+        auto& Enemy = Run.Walkers[Id];
+        Enemy.Door = Plan[Id];
+        Enemy.Lane = NextLane[static_cast<std::size_t>(Enemy.Door)]++ % 2;
+    }
+    Advance(0); // Release the opening pair before the first input.
 }
 
 void Encounter::AdvanceClock(std::int64_t DeltaUs, bool Sprinting)
@@ -51,7 +60,7 @@ std::int64_t Encounter::NextContactEvent(const Targets& InReach, std::int64_t En
     {
         Walker& Enemy = Run.Walkers[Id];
         const Target Aim = InReach[Id];
-        if (Enemy.Health <= 0 || Aim == Target::None || (Aim == Target::Board && Breached()))
+        if (Enemy.Health <= 0 || Aim == Target::None || (Aim == Target::Board && Breached(Enemy.Door)))
         {
             Enemy.Tell = {};
             continue;
@@ -91,7 +100,7 @@ void Encounter::ResolveContacts()
 
 void Encounter::CompleteRepair()
 {
-    Run.Boards[Breached() ? 1 : 0] = 60;
+    Run.BoardsAt(Run.RepairDoor)[Breached(Run.RepairDoor) ? 1 : 0] = 60;
     Run.Planks[EncounterSlot(Run.CarriedPlank)] = PlankState::Used;
     Run.CarriedPlank = -1;
     Run.RepairUs = 0;
@@ -108,6 +117,7 @@ void Encounter::Advance(std::int64_t DeltaUs, Conditions Input, const Targets& I
     const auto EndUs = Run.ElapsedUs + (std::min)(DeltaUs, CutoffUs - Run.ElapsedUs);
     if (CanRepair(Input))
     {
+        Run.RepairDoor = Input.Door;
         Run.Planks[EncounterSlot(Run.CarriedPlank)] = PlankState::Reserved;
         Run.ReloadUntilUs = 0;
     }
@@ -155,13 +165,15 @@ void Encounter::Advance(std::int64_t DeltaUs, Conditions Input, const Targets& I
     if (Run.Result == Outcome::Running && Run.ElapsedUs == CutoffUs)
     {
         CancelRepair();
-        Run.Result = Run.FirstRepairUs >= 0 ? Outcome::Passed : Breached() ? Outcome::Failed : Outcome::Held;
+        Run.Result = Run.FirstRepairUs >= 0 ? Outcome::Passed :
+            Breached() || Breached(Entrance::Side) ? Outcome::Failed : Outcome::Held;
     }
 }
 
-bool Encounter::Breached() const
+bool Encounter::Breached(Entrance Door) const
 {
-    return Run.Boards[0] == 0 && Run.Boards[1] == 0;
+    const auto& Boards = Run.BoardsAt(Door);
+    return Boards[0] == 0 && Boards[1] == 0;
 }
 
 double Encounter::Stamina() const
@@ -266,11 +278,16 @@ void Encounter::RecordAttack(int WalkerId, bool LowStrike)
 
 bool Encounter::AttackBoard(int WalkerId)
 {
-    if (!CanWalkerAttack(WalkerId) || Breached())
+    if (!CanWalkerAttack(WalkerId))
         return false;
-    RecordAttack(WalkerId, Run.Boards[0] == 0);
-    Run.Boards[Run.Boards[0] > 0 ? 0 : 1] -= EncounterMeleeDamage;
-    CancelRepair();
+    const Entrance Door = Run.Walkers[EncounterSlot(WalkerId)].Door;
+    if (Breached(Door))
+        return false;
+    auto& Boards = Run.BoardsAt(Door);
+    RecordAttack(WalkerId, Boards[0] == 0);
+    Boards[Boards[0] > 0 ? 0 : 1] -= EncounterMeleeDamage;
+    if (Door == Run.RepairDoor)
+        CancelRepair();
     return true;
 }
 
@@ -341,9 +358,10 @@ bool Encounter::RepairReserved() const
 
 bool Encounter::CanRepair(Conditions Input) const
 {
-    return Run.Result == Outcome::Running && Run.Health > 0 && Run.Boards[0] == 0
+    return Run.Result == Outcome::Running && Run.Health > 0 && Run.BoardsAt(Input.Door)[0] == 0
         && Input.RepairHeld && Input.InReach && Input.Clear && Run.CarriedPlank >= 0
-        && (Run.Planks[EncounterSlot(Run.CarriedPlank)] == PlankState::Carried || RepairReserved());
+        && (Run.Planks[EncounterSlot(Run.CarriedPlank)] == PlankState::Carried
+            || (RepairReserved() && Run.RepairDoor == Input.Door));
 }
 
 void Encounter::CancelRepair()

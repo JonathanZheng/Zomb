@@ -263,11 +263,17 @@ void AZombGameMode::Tick(float DeltaSeconds)
         bNewPair |= !Old.Spawned && Now.Spawned;
         if (!Walkers[I])
             continue;
-        if (Now.Tell.Aim != Zomb::Target::None && Now.Tell.DueUs != Old.Tell.DueUs &&
+        if (Now.Kind == Zomb::EnemyKind::Runner && Now.Tell.Aim == Zomb::Target::Player)
+        {
+            if (!Now.Tell.Dashing && Now.Tell.DueUs != Old.Tell.DueUs)
+                PlayGasp(Walkers[I]->GetActorLocation());
+        }
+        else if (Now.Tell.Aim != Zomb::Target::None && Now.Tell.DueUs != Old.Tell.DueUs &&
             (LastLungeUs[I] < 0 || State.ElapsedUs - LastLungeUs[I] >= Zomb::Encounter::WalkerCooldownUs))
         {
             LastLungeUs[I] = State.ElapsedUs;
-            PlayCue(Zomb::Cue::Lunge, Walkers[I]->GetActorLocation(), 0.72f);
+            PlayCue(Now.Kind == Zomb::EnemyKind::Brute ? Zomb::Cue::Brute : Zomb::Cue::Lunge,
+                Walkers[I]->GetActorLocation(), 0.72f);
         }
         if (Now.LastAttackUs != Old.LastAttackUs && Contacts[I] == Zomb::Target::Player)
             PlayCue(Zomb::Cue::Impact, Player->AimOrigin(), 0.9f, 0.83f);

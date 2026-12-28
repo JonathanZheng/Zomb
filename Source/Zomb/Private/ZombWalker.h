@@ -30,7 +30,6 @@ public:
 private:
     int32 Slot = -1;
     bool bEntered = false;
-    int64 GaspDueUs = -1;
     int64 ReplanUs = 0;
     FVector Destination = FVector::ZeroVector;
     UPROPERTY()

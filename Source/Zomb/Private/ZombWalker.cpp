@@ -2,44 +2,11 @@
 
 #include "CollisionQueryParams.h"
 #include "CollisionShape.h"
-#include "Components/AudioComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
-#include "Kismet/GameplayStatics.h"
-#include "Sound/SoundAttenuation.h"
-#include "Sound/SoundWaveProcedural.h"
 #include "ZombCathedral.h"
-
-namespace
-{
-// A short inhalation from filtered noise, one voice per dash.
-void Gasp(USceneComponent* Root)
-{
-    constexpr int32 Rate = 24000;
-    FRandomStream Noise(52);
-    TArray<int16> Samples;
-    float Breath = 0;
-    for (int32 I = 0; I < Rate / 3; ++I)
-    {
-        const float T = 3.f * I / Rate;
-        Breath += (Noise.FRandRange(-1.f, 1.f) - Breath) * (0.15f + T * 0.3f);
-        Samples.Add(static_cast<int16>(Breath * 26000 * FMath::Sin(PI * T)));
-    }
-    auto* Wave = NewObject<USoundWaveProcedural>();
-    Wave->SetSampleRate(Rate);
-    Wave->NumChannels = 1;
-    Wave->Duration = 1.f / 3;
-    Wave->QueueAudio(reinterpret_cast<const uint8*>(Samples.GetData()), Samples.Num() * sizeof(int16));
-    auto* Falloff = NewObject<USoundAttenuation>();
-    Falloff->Attenuation.AttenuationShapeExtents.X = 200;
-    Falloff->Attenuation.FalloffDistance = 800;
-    if (auto* Voice = UGameplayStatics::SpawnSoundAttached(Wave, Root, NAME_None, FVector::ZeroVector,
-        EAttachLocation::KeepRelativeOffset, true, 1, 1, 0, Falloff))
-        Voice->FadeOut(0.4f, 0);
-}
-}
 
 AZombWalker::AZombWalker()
 {
@@ -197,11 +164,6 @@ void AZombWalker::Pose(int64 NowUs, const Zomb::Walker& State)
     const double W = Size.Radius / 34.0, H = Size.HalfHeight / 88.0;
     const bool bCrouch = State.Kind == Zomb::EnemyKind::Runner &&
         State.Tell.Aim == Zomb::Target::Player && !State.Tell.Dashing;
-    if (bCrouch && GaspDueUs != State.Tell.DueUs)
-    {
-        GaspDueUs = State.Tell.DueUs;
-        Gasp(GetRootComponent());
-    }
     const double Lean = bCrouch ? 48 : State.Tell.Dashing ? 26 : 0;
     const double Drop = bCrouch ? 24 : 0;
     Torso->SetRelativeLocationAndRotation({Lean / 3, 0, 14 * H - Drop * 0.6}, FRotator(-Lean, 0, 0));

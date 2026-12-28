@@ -337,15 +337,15 @@ bool ShotgunBlast()
     // Walker 2 has not arrived. One bad pellet rejects the shot and keeps the shell.
     VERIFY_DRILL(!Game.FireShotgun({0, 0, 0, 0, 0, 0, 0, 2}) && !Game.FireShotgun({-2, 0, 0, 0, 0, 0, 0, 0}));
     VERIFY_DRILL(S.Shells == 4 && S.Walkers[0].Health == 50);
-    VERIFY_DRILL(Game.FireShotgun({0, 0, 0, 1, 1, 1, 1, -1}));
-    VERIFY_DRILL(S.Walkers[0].Health == 5 && S.Walkers[0].LastDamage == 45);
-    VERIFY_DRILL(S.Walkers[1].Health == 0 && S.Walkers[1].LastDamage == 60);
+    VERIFY_DRILL(Game.FireShotgun({0, 1, 1, 1, 1, -1, -1, -1}));
+    VERIFY_DRILL(S.Walkers[0].Health == 25 && S.Walkers[0].LastDamage == 25);
+    VERIFY_DRILL(S.Walkers[1].Health == 0 && S.Walkers[1].LastDamage == 100);
     VERIFY_DRILL(S.Shells == 3 && !Game.CanWalkerAttack(0));
 
     Game.Advance(Encounter::PumpCooldownUs - 1);
     VERIFY_DRILL(!Game.FireShotgun(AllMiss) && S.Shells == 3);
     Game.Advance(1);
-    VERIFY_DRILL(Game.FireShotgun(AllMiss) && S.Shells == 2 && S.Walkers[0].Health == 5);
+    VERIFY_DRILL(Game.FireShotgun(AllMiss) && S.Shells == 2 && S.Walkers[0].Health == 25);
     Game.Advance(Encounter::PumpCooldownUs);
 
     // The pump needs both hands, like the axe.
@@ -374,9 +374,9 @@ bool ShotgunAgainstSpecials()
     VERIFY_DRILL(Runner.Tell.Dashing && Brute.Tell.Aim == Target::Player);
     const auto SlamUs = Brute.Tell.DueUs;
 
-    // A full blast hurts the brute without cancelling its slam or the charge beside it.
-    VERIFY_DRILL(Game.FireShotgun({1, 1, 1, 1, 1, 1, 1, 1}));
-    VERIFY_DRILL(Brute.Health == 80 && Brute.LastDamage == 120 && Brute.StaggerUntilUs == 0);
+    // Seven pellets leave the brute standing, with its slam and the charge beside it intact.
+    VERIFY_DRILL(Game.FireShotgun({1, 1, 1, 1, 1, 1, 1, -1}));
+    VERIFY_DRILL(Brute.Health == 25 && Brute.LastDamage == 175 && Brute.StaggerUntilUs == 0);
     VERIFY_DRILL(Brute.Tell.Aim == Target::Player && Brute.Tell.DueUs == SlamUs && Runner.Tell.Dashing);
     Game.Advance(SlamUs - Game.State().ElapsedUs, {}, {Target::None, Target::Player});
     VERIFY_DRILL(Game.State().Health == 70 && Brute.LastAttackUs == SlamUs);
@@ -386,9 +386,14 @@ bool ShotgunAgainstSpecials()
     VERIFY_DRILL(Game.TakeShotgun());
     Game.Advance(700'000, {}, {Target::DashRange});
     VERIFY_DRILL(Runner.Tell.Dashing && Game.FireShotgun({0, -1, -1, -1, -1, -1, -1, -1}));
-    VERIFY_DRILL(Runner.Health == 35 && Runner.Tell.Aim == Target::None && !Runner.Tell.Dashing);
+    VERIFY_DRILL(Runner.Health == 25 && Runner.Tell.Aim == Target::None && !Runner.Tell.Dashing);
     Game.Advance(199'999, {}, {Target::Player});
     VERIFY_DRILL(Game.State().Health == 100 && !Game.CanWalkerAttack(0));
+
+    // A full blast fells a fresh brute.
+    Game.Restart({Spawn(Entrance::West, EnemyKind::Brute)});
+    VERIFY_DRILL(Game.TakeShotgun() && Game.FireShotgun({0, 0, 0, 0, 0, 0, 0, 0}));
+    VERIFY_DRILL(Game.State().Walkers[0].Health == 0 && Game.State().Walkers[0].LastDamage == 200);
     return true;
 }
 

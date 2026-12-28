@@ -10,7 +10,7 @@ namespace
 {
 constexpr int EncounterMagazineSize = 12;
 constexpr int EncounterTubeSize = 4;
-constexpr int EncounterPelletDamage = 15;
+constexpr int EncounterPelletDamage = 25;
 constexpr int EncounterFullHealth = 100;
 constexpr int EncounterDressing = 30;
 constexpr std::int64_t EncounterAlarmUs = 2'000'000; // Outlasts the gap between two blows from one attacker.

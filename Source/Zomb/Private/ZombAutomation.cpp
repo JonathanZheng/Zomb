@@ -359,7 +359,7 @@ private:
             if (State.Shells == 4)
                 return false;
             Test.TestTrue(FString::Printf(TEXT("A close blast lands most pellets (%d damage)"), State.Walkers[0].LastDamage),
-                State.Walkers[0].Health == 0 && State.Walkers[0].LastDamage >= 90);
+                State.Walkers[0].Health == 0 && State.Walkers[0].LastDamage >= 150);
             Test.TestEqual(TEXT("The other walker is untouched"), State.Walkers[1].Health, 50);
             break;
         case 7:
@@ -517,7 +517,8 @@ private:
         double Distance;
         int32 Least, Most; // A pistol shot does 25, or 50 to the head.
     };
-    static constexpr FRange Ranges[] = {{90, 120, 120}, {250, 105, 120}, {600, 105, 120}, {1200, 30, 90}, {1800, 15, 60}};
+    static constexpr FRange Ranges[] = {{90, 200, 200}, {250, 175, 200},
+        {600, 175, 200}, {1200, 50, 150}, {1800, 25, 100}};
     FAutomationTestBase& Test;
     int32 Shot = 0;
     int32 Step = 0;

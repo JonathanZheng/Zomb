@@ -72,6 +72,16 @@ private:
     UPROPERTY()
     TArray<TObjectPtr<UStaticMesh>> Ashlar;
 
+    void BuildLanding(FVector Centre);
+    UPROPERTY()
+    TArray<TObjectPtr<USceneComponent>> Snares;
+    UPROPERTY()
+    TArray<TObjectPtr<USceneComponent>> Plates;
+    UPROPERTY()
+    TObjectPtr<UMaterialInstanceDynamic> PlateStrips;
+    UPROPERTY()
+    TObjectPtr<UStaticMeshComponent> BreakerHandle;
+
     void BuildDoor(FVector Base, bool bWest);
     void SyncBoard(int32 Index, const Zomb::EncounterState& State);
     UPointLightComponent* AddLamp(const Zomb::Lamp& Lamp);

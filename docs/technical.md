@@ -31,6 +31,28 @@ Aspirational desktop performance is 60 FPS, or 16.67 ms per frame. Profile separ
 
 Check [Epic's Mac requirements](https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine) against the selected release, macOS, Xcode and chip. Avoid reliance on hardware ray tracing. Treat Nanite and virtual shadow maps as conditional on device and release support. Maintain conventional mesh LODs, [Lumen bounced light](#lighting-approach), switchable direct lamps and limited dynamic shadows. Test Metal shader compilation and memory pressure on Mac separately. If shadows dominate, reduce shadowed lamp overlap and repeat the [visual gates](art.md#comparison-protocol). Mac editor timings cannot certify desktop play.
 
+### Scene culling crash in UE 5.9.0
+
+`Config/DefaultEngine.ini` sets `r.Nanite.MaterialBuffers.AsyncUpdates=0`. Keep it until the engine is fixed. Without it a packaged game can stop with `Assertion failed: UploadDataProxy == nullptr` in `FSceneCullingBuilder::ProcessPostSceneUpdate`, as reported in [issue 29](https://github.com/JonathanZheng/Zomb/issues/29).
+
+**Cause.** The engine frees each frame's render graph on a worker. That worker calls `Nanite::FMaterialsSceneExtension::FUpdater::End()`, which reads task handles stored on the scene while the render thread is replacing them for the next frame. A worker paused between reading a handle and locking the task can write into memory that now belongs to the next scene culling builder. The setting runs those updates on the render thread, so no handles exist to read. An [Unreal forum report](https://forums.unrealengine.com/t/data-race-in-async-rdg-graph-deletion-nanite-materials-fupdater-end-writes-into-the-next-frames-fscenecullingbuilder-check-uploaddataproxy-nullptr-rendererprivateutils-h-317-ue-5-8-4-macos/2857163) describes the same race and setting.
+
+**Who can hit it.** Normal play can. The race is open on every rendered frame, whether or not the project has Nanite meshes. It needs no scale change, so a graphics settings menu is not required and avoiding one would not help.
+
+**Evidence.** All tests used one packaged Development build on an Apple M3, offscreen at 960 × 620 with the siege running. A temporary driver paused a worker inside the unsafe window until a new builder owned the freed memory, which the system scheduler could also do. Runs alternated between the engine default and the shipped setting and lasted up to 30 s.
+
+| Runs | Engine default | Shipped setting |
+| --- | --- | --- |
+| Paused worker, fixed 100% scale | 4 of 6 crashed | 0 of 6 crashed |
+| Paused worker, scale changed every 0.5 s | 2 of 3 crashed | 0 of 3 crashed |
+| No pauses, fixed 100% scale, 8 minutes | No crash in 50,822 frames | No crash in 51,085 frames |
+
+All six new crash reports stop at the same instruction as the six kept from the original sessions, and all twelve show a worker waiting in the same `End()` call. With the shipped setting the driver found a worker in that function 374 times and never in the unsafe window.
+
+**Limits.** The engine default also survived its long run, so that pair shows stability and no visible frame cost but does not show the setting preventing a crash. The unprovoked crashes seen earlier were at 2880 × 1864 and have not been repeated on the current game. `r.SceneCulling.Async.Update=0` is not a substitute, because the forum reports still crashed with it.
+
+To compare against the engine default in a Development build, launch with `-dpcvars="r.Nanite.MaterialBuffers.AsyncUpdates=1"`. When upgrading the engine, check whether `FMaterialsSceneExtension::FUpdater::End()` still waits on handles owned by the scene before removing the setting.
+
 ## Original asset pipeline
 
 Use native Blender tools and reviewed Blender Python for repeatable dimensions, camera setup and export. Start with the west board from the [greybox drill](game.md#first-greybox-encounter). The optional [Blender Skills collection](https://github.com/arjun988/blender-skills) offers agent guidance for blockout, topology, UVs and export under the [agent split](art.md#golden-pass). Review individual instructions at a pinned revision and trial one repeated arch against a manual control. Compare cleanup effort, scale and reimport consistency before adoption.

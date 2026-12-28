@@ -39,6 +39,7 @@ public:
     bool CanSprint() const { return Run.CanSprint() && !bSwingPending; }
     double SwingSeconds() const;
     bool AxeHit() const { return bAxeHit; }
+    int64 PistolShotUs() const { return LastPistolShotUs; }
     FString Prompt() const;
     static FString Objective(const Zomb::Encounter& Run); // The line at the bottom of the HUD.
     bool ConfirmingReset() const { return bConfirmReset; }
@@ -120,6 +121,7 @@ private:
     Zomb::DrillProfile Profile;
     Zomb::DrillClock Clock;
     bool bAxeHit = false;
+    int64 LastPistolShotUs = -Zomb::Encounter::PistolCooldownUs;
     int64 SwingStartUs = -1;
     int64 LastDryFireUs = -1;
     int64 LastBellUs = -1;

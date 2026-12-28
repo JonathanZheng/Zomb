@@ -40,6 +40,14 @@ private:
     UPROPERTY()
     TObjectPtr<USceneComponent> Pistol;
     UPROPERTY()
+    TObjectPtr<UStaticMeshComponent> Slide;
+    UPROPERTY()
+    TObjectPtr<UStaticMeshComponent> Magazine;
+    UPROPERTY()
+    TObjectPtr<UStaticMeshComponent> Hammer;
+    UPROPERTY()
+    TObjectPtr<UStaticMeshComponent> Trigger;
+    UPROPERTY()
     TObjectPtr<USceneComponent> Axe;
     UPROPERTY()
     TObjectPtr<USceneComponent> Shotgun;

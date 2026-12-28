@@ -7,6 +7,8 @@
 
 namespace Zomb
 {
+enum class Power { On, DiagnosticOff, Tripped };
+enum class Trap { None, Snare, Plate };
 enum class Outcome { Running, Dawn, Dead };
 enum class Weapon { Pistol, Axe, Shotgun };
 enum class Cache { Breaker, Vestry };
@@ -145,6 +147,10 @@ struct EncounterState
     std::int64_t HitUsAt(Entrance Door) const { return LastBoardHitUs[Door == Entrance::West ? 0 : 1]; }
     int Health = 100;
     std::int64_t LastDamageUs = -1;
+    Power Mains = Power::On;
+    std::int64_t BreakerStartUs = -1;
+    int Kits = 2;
+    std::array<Trap, 2> Traps{}; // Stair A, stair B.
     Weapon Equipped = Weapon::Pistol;
     int Loaded = 12;
     int Reserve = 24;
@@ -174,6 +180,7 @@ public:
     static constexpr std::int64_t AssaultUs = 90'000'000;
     static constexpr std::int64_t WaveUs = 115'000'000; // An assault and the lull after it.
     static constexpr std::int64_t DawnUs = (static_cast<std::int64_t>(Waves.size()) - 1) * WaveUs + AssaultUs;
+    static constexpr std::int64_t BreakerDurationUs = 3'000'000;
     static constexpr std::int64_t RepairDurationUs = 3'000'000;
     static constexpr std::int64_t PistolCooldownUs = 250'000;
     static constexpr std::int64_t AxeCooldownUs = 800'000;
@@ -196,6 +203,13 @@ public:
     // At equal timestamps, resolve contacts, finish uninterrupted work, then dawn breaks.
     // Zero time only changes the repair reservation. Terminal states freeze.
     void Advance(std::int64_t DeltaUs, Conditions Input = {}, const Targets& InReach = {});
+    void TripPower();
+    void ToggleDiagnostic();
+    void HoldBreaker();
+    void ReleaseBreaker() { Run.BreakerStartUs = -1; }
+    bool PlaceTrap(std::size_t Landing, Trap Kind);
+    using Occupants = std::array<bool, WalkerCount>;
+    Trap Trigger(std::size_t Landing, const Occupants& Present);
     bool Breached(Entrance Door = Entrance::West) const;
     DoorStatus Status(Entrance Door) const;
     double Stamina() const; // 0 to 100, tracked internally as integer sprint time.

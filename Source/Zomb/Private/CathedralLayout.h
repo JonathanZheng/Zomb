@@ -67,6 +67,7 @@ struct CathedralLayout
     // owns the doors, grilles, caches (80 x 55 x 65) and loose planks
     // (120 x 24 x 7 along X). Both openings are 300 wide along Y and 300
     // high. PlayerStart faces west (-X). The side gate opens to the east.
+    std::array<Point, 2> Landings; // Centre of each stair turn, A then B.
     Point PlayerStart, WestDoor, SideGate, Breaker, Vestry;
     std::array<Point, 2> WestPlanks, BreakerPlanks, VestryPlanks;
 };

@@ -124,16 +124,19 @@ void AZombGameMode::StartSiege(const Zomb::SpawnPlan& Plan, int32 Wave)
     if (bStarted || !Defender())
         return;
 
+    const bool bDiagnostic = !LightsOn();
     Run.Restart(Plan, Wave);
+    if (bDiagnostic)
+        Run.ToggleDiagnostic();
     LastLungeUs.fill(-1);
     bStarted = true;
     if (!SoundSpace)
         LoadDrillAudio();
-    SetPowerAudio();
     SyncActors();
     const auto Now = Run.State().ElapsedUs;
     PlayBell(Zomb::ArrivalsBetween(Run.State(), Now, Now + 1));
     BeginWave();
+    SetPowerAudio();
 }
 
 // Runs once at the bell that opens each wave. The siege itself carries on, so
@@ -142,8 +145,14 @@ void AZombGameMode::BeginWave()
 {
     const auto& Wave = Zomb::Waves[static_cast<std::size_t>(Run.WaveIndex())];
     RecordPose(*FString::Printf(TEXT("wave %d%s"), Run.WaveIndex() + 1,
-        Wave.PowerTrips ? TEXT(" (power trip due)") : TEXT("")));
-    // Issue 55 cuts the power here when Wave.PowerTrips is set, at waves three and five.
+        Wave.PowerTrips ? TEXT(" (power trip)") : TEXT("")));
+    if (Wave.PowerTrips)
+    {
+        const bool bWasOn = LightsOn();
+        Run.TripPower();
+        if (bWasOn)
+            ApplyPower();
+    }
 }
 
 // T sits beside R, so it does nothing during a siege. Pause first, then press it twice.
@@ -169,7 +178,7 @@ void AZombGameMode::RestartDrill()
     StopDrillCues();
     Profile = {};
     bStarted = false;
-    bLights = true;
+    LastTrapUs = -1;
     bSwingPending = bRepairHeld = false;
     LastPistolShotUs = -Zomb::Encounter::PistolCooldownUs;
     SwingStartUs = -1;
@@ -180,7 +189,7 @@ void AZombGameMode::RestartDrill()
     Clock = {};
     Cathedral->ResetPlanks();
     Cathedral->Sync(Run.State());
-    Cathedral->SetWorkLights(bLights);
+    Cathedral->SetWorkLights(LightsOn());
     Cathedral->SetDawn(false);
     SetPowerAudio();
     if (auto* Player = Defender())
@@ -207,12 +216,24 @@ void AZombGameMode::PauseDrill()
 
 void AZombGameMode::ToggleLights()
 {
-    bLights = !bLights;
-    Cathedral->SetWorkLights(bLights);
+    const bool bWasOn = LightsOn();
+    Run.ToggleDiagnostic();
+    if (bWasOn != LightsOn())
+        ApplyPower();
+}
+
+void AZombGameMode::ApplyPower()
+{
+    Cathedral->SetWorkLights(LightsOn());
     SetPowerAudio();
-    if (!bLights)
+    if (LightsOn())
+    {
+        PlayCue(Zomb::Cue::Click, Zomb::World(Zomb::Cathedral().Breaker) + FVector(0, 0, 150), 0.85f);
+        CheckTraps();
+    }
+    else
         PlayCue(Zomb::Cue::PowerTrip, Zomb::World(Zomb::Cathedral().Breaker) + FVector(0, 0, 90), 0.55f);
-    RecordPose(bLights ? TEXT("work lights") : TEXT("emergency lights"));
+    RecordPose(LightsOn() ? TEXT("work lights") : TEXT("emergency lights"));
 }
 
 void AZombGameMode::CaptureView()
@@ -222,7 +243,7 @@ void AZombGameMode::CaptureView()
         return;
     const FIntPoint Viewport = Client->Viewport->GetSizeXY();
     UE_LOG(LogTemp, Display, TEXT("Zomb capture requested. Viewport %d x %d, lights %s, HUD %s"),
-        Viewport.X, Viewport.Y, bLights ? TEXT("on") : TEXT("off"), bLargeHud ? TEXT("large") : TEXT("default"));
+        Viewport.X, Viewport.Y, LightsOn() ? TEXT("on") : TEXT("off"), bLargeHud ? TEXT("large") : TEXT("default"));
     RecordPose(TEXT("capture"));
     FScreenshotRequest::RequestScreenshot(true, true);
 }
@@ -306,6 +327,9 @@ void AZombGameMode::Tick(float DeltaSeconds)
     if (!bNear || !bClear)
         bRepairHeld = false;
 
+    if (State.BreakerStartUs >= 0 && !NearBreaker())
+        ReleaseBreaker();
+    const bool bWasPowered = LightsOn();
     const auto BeforeContacts = State.Walkers;
     const Zomb::BoardAudioSnapshot BeforeBoards(State);
     const int32 Shells = State.Shells;
@@ -343,6 +367,8 @@ void AZombGameMode::Tick(float DeltaSeconds)
     const auto Arrived = Zomb::ArrivalsBetween(State, Before + 1, State.ElapsedUs + 1);
     if (Arrived.West || Arrived.Side)
         PlayBell(Arrived);
+    if (!bWasPowered && LightsOn())
+        ApplyPower();
     if (bRunning && Run.WaveIndex() != Wave)
         BeginWave();
     if (bRunning && !bWasLull && Run.Lull())
@@ -351,6 +377,7 @@ void AZombGameMode::Tick(float DeltaSeconds)
         PlayBell(Zomb::ArrivalsBetween(State, NextUs, NextUs + Zomb::Encounter::AssaultUs));
         RecordPose(TEXT("lull"));
     }
+    CheckTraps();
     // A press lost to damage or obstruction must be repeated.
     if (State.CarriedPlank < 0 || State.Health != Health || State.BoardsAt(Door) != Boards)
         bRepairHeld = false;

@@ -100,6 +100,10 @@ void AZombPlayer::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindAction(TEXT("Interact"), IE_Pressed, Mode.Get(), &AZombGameMode::Use);
     Input->BindAction(TEXT("Interact"), IE_Released, Mode.Get(), &AZombGameMode::Release).bExecuteWhenPaused = true;
     Input->BindAction(TEXT("Drop"), IE_Pressed, Mode.Get(), &AZombGameMode::Drop);
+    Input->BindAction(TEXT("Breaker"), IE_Pressed, Mode.Get(), &AZombGameMode::HoldBreaker);
+    Input->BindAction(TEXT("Breaker"), IE_Released, Mode.Get(), &AZombGameMode::ReleaseBreaker).bExecuteWhenPaused = true;
+    Input->BindAction(TEXT("Snare"), IE_Pressed, Mode.Get(), &AZombGameMode::PlaceSnare);
+    Input->BindAction(TEXT("Plate"), IE_Pressed, Mode.Get(), &AZombGameMode::PlacePlate);
     Input->BindAction(TEXT("WorkLights"), IE_Pressed, Mode.Get(), &AZombGameMode::ToggleLights);
     Input->BindAction(TEXT("PauseDrill"), IE_Pressed, Mode.Get(), &AZombGameMode::PauseDrill).bExecuteWhenPaused = true;
     Input->BindAction(TEXT("RestartDrill"), IE_Pressed, Mode.Get(), &AZombGameMode::PressReset).bExecuteWhenPaused = true;

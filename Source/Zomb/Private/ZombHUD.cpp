@@ -7,6 +7,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "MiniMap.h"
 #include "ZombGameMode.h"
+#include "ZombPlayer.h"
 #include "ZombMiniMap.h"
 
 void AZombHUD::DrawHUD()
@@ -142,7 +143,7 @@ void AZombHUD::DrawHUD()
                 CX - 320, Top + 17, 640, 34, Chalk);
             Label(TEXT("Five waves. They come to the west doors first, then to the side gate behind you as well."),
                 CX - 332, Top + 62, 664, 23, Chalk);
-            Label(TEXT("WASD  Move      Shift  Sprint      Mouse  Aim      Left click  Attack"),
+            Label(TEXT("WASD  Move    Shift  Sprint    Space  Jump    Right click  Aim    Left click  Attack"),
                 CX - 330, Top + 100, 660, 20, Muted);
             Label(TEXT("1  Pistol      2  Axe      3  Shotgun      R  Reload      E  Take / hold to repair      Q  Drop"),
                 CX - 330, Top + 128, 660, 20, Muted);
@@ -171,12 +172,13 @@ void AZombHUD::DrawHUD()
     }
     for (const auto& Enemy : State.Walkers)
         bHit |= Enemy.LastHitUs >= 0 && State.ElapsedUs - Enemy.LastHitUs < 130'000;
+    const auto* Player = Cast<AZombPlayer>(GetOwningPawn());
     // The circle the pellets land in. The camera holds its horizontal field of view.
     if (const auto* View = GetOwningPlayerController(); View && View->PlayerCameraManager
-        && State.Equipped == Zomb::Weapon::Shotgun)
+        && Player && State.Equipped == Zomb::Weapon::Shotgun)
     {
         const float Radius = static_cast<float>(Size.X / 2.0 *
-            FMath::Tan(FMath::DegreesToRadians(Zomb::ShotgunSpreadDegrees)) /
+            FMath::Tan(FMath::DegreesToRadians(Player->SpreadDegrees())) /
             FMath::Tan(FMath::DegreesToRadians(View->PlayerCameraManager->GetFOVAngle() / 2.0)));
         const auto Ring = [&](float Width, FLinearColor Color)
         {
@@ -193,8 +195,11 @@ void AZombHUD::DrawHUD()
         Ring(4, Dark);
         Ring(2, Chalk);
     }
-    Box(CX - 3, CY - 3, 6, 6, Dark);
-    Box(CX - 1.5f, CY - 1.5f, 3, 3, Chalk);
+    if (!Player || Player->AimFraction() < 1)
+    {
+        Box(CX - 3, CY - 3, 6, 6, Dark);
+        Box(CX - 1.5f, CY - 1.5f, 3, 3, Chalk);
+    }
     if (bHit)
     {
         Box(CX - 17, CY - 2, 10, 4, Amber);

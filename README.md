@@ -39,6 +39,8 @@ The game renders the scene at 50% scale so it runs smoothly on an Apple M3, abou
 | --- | --- |
 | Enter | Begin the siege |
 | WASD, mouse, left Shift | Walk, look, sprint |
+| Space | Jump from the ground |
+| Hold right click | Aim down pistol or shotgun sights. Look and move more slowly, with tighter shots. |
 | Left click, 1, 2, 3, R | Attack, select pistol, axe or shotgun, reload |
 | E | Take the shotgun, open the nearest cache or take one plank |
 | Hold E at a clear opening | Fit a board in three uninterrupted seconds |
@@ -60,6 +62,8 @@ The bells for waves three and five cut the work lights and disable arc plates. F
 Two kits last the entire siege. Stand inside the amber corners halfway up either stair to set one trap there. A snare stops the infected on the landing for four seconds, even in the dark. A live plate hits each infected on it for 100 damage. A dark plate keeps its charge and checks for occupants when power returns. Both traps fire once and spare the player.
 
 To practise the repair route, let the first pair break in. Shoot one, retreat up the **A** stair beside the doors, cross the organ loft and gallery, then descend **B** toward the breaker. Open the cache, pick up one of the two staged planks and return through the south aisle.
+
+Aiming takes priority over sprinting. Hold right click through a jump, reload or weapon change to raise the sights again when grounded with a ready firearm. The axe and a carried plank keep the sights down. Pausing clears aim. Press right click again to resume aiming.
 
 The shotgun hangs over the vestry cache. Press E once to take it and again to open the cache. Each cache opens once and holds 12 rounds, four shells, two planks and a dressing that restores 30 health. A click stops a shell reload and fires.
 

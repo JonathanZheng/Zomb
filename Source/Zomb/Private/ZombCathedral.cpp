@@ -500,6 +500,10 @@ void AZombCathedral::AddShotgun(USceneComponent* Parent)
     const FColor Steel(152, 159, 172); // Pale enough to read against its iron backing.
     const FColor Wood(159, 106, 68);
     Part(Parent, {22, 0, 3}, {60, 3, 3}, Steel); // Barrel
+    // Top of the front bead and both shoulders of the rear notch at 5.5 cm.
+    Part(Parent, {50, 0, 5}, {.6, .5, 1}, SupplyColor);
+    for (double Side : {-1., 1.})
+        Part(Parent, {-8, Side * .65, 5}, {1, .8, 1}, IronColor);
     Part(Parent, {18, 0, -1}, {50, 3, 3}, Steel); // Tube
     Part(Parent, {20, 0, -1}, {18, 5, 5}, SupplyColor); // Pump
     Part(Parent, {-10, 0, 0}, {22, 4.5, 8}, Steel);

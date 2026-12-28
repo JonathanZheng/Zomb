@@ -350,11 +350,12 @@ void AZombGameMode::Tick(float DeltaSeconds)
     for (int32 I = 0; I < Walkers.Num(); ++I)
         if (Walkers[I] && Walkers[I]->IsOutside())
             Outside[I] = Zomb::Position(Walkers[I]->Feet());
+    const FVector Goal = Player->PursuitFeet();
     for (int32 I = 0; I < Walkers.Num(); ++I)
     {
         if (auto* Enemy = Walkers[I].Get())
         {
-            Contacts[I] = Enemy->Pursue(Run, Paths, Player->Feet(), Zomb::QueueAhead(State, Outside, I));
+            Contacts[I] = Enemy->Pursue(Run, Paths, Goal, Zomb::QueueAhead(State, Outside, I));
         }
     }
 

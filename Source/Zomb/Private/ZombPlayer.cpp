@@ -19,6 +19,10 @@ AZombPlayer::AZombPlayer()
     GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
     GetCharacterMovement()->MaxWalkSpeed = 360.f;
     GetCharacterMovement()->MaxStepHeight = 40.f;
+    // About 33 cm and half a second airborne at world gravity. Below the
+    // existing step limit, even before allowing for the gallery handrail.
+    GetCharacterMovement()->JumpZVelocity = 255.f;
+    GetCharacterMovement()->AirControl = .35f;
     bUseControllerRotationYaw = true;
     Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Eyes"));
     Camera->SetupAttachment(GetRootComponent());
@@ -90,6 +94,9 @@ void AZombPlayer::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindAxis(TEXT("Strafe"), this, &AZombPlayer::Strafe);
     Input->BindAxis(TEXT("Turn"), this, &AZombPlayer::Turn);
     Input->BindAxis(TEXT("Look"), this, &AZombPlayer::Look);
+    Input->BindAction(TEXT("Jump"), IE_Pressed, this, &AZombPlayer::StartJump);
+    Input->BindAction(TEXT("Aim"), IE_Pressed, this, &AZombPlayer::StartAim);
+    Input->BindAction(TEXT("Aim"), IE_Released, this, &AZombPlayer::EndAim).bExecuteWhenPaused = true;
     Input->BindAction(TEXT("Sprint"), IE_Pressed, this, &AZombPlayer::StartSprint);
     Input->BindAction(TEXT("Sprint"), IE_Released, this, &AZombPlayer::EndSprint);
     Input->BindAction(TEXT("StartDrill"), IE_Pressed, Mode.Get(), &AZombGameMode::PressEnter).bExecuteWhenPaused = true;
@@ -126,21 +133,57 @@ void AZombPlayer::Strafe(float Value)
         AddMovementInput(GetActorRightVector(), Value);
 }
 
+void AZombPlayer::StartJump()
+{
+    if (Mode && Mode->Active() && GetCharacterMovement()->IsMovingOnGround())
+        Jump();
+}
+
+void AZombPlayer::StartAim()
+{
+    bAimHeld = Mode && Mode->Active();
+}
+
+float AZombPlayer::LookScale() const
+{
+    // Match screen motion at the centre to the 90 degree hip view.
+    return FMath::Tan(FMath::DegreesToRadians(Camera->FieldOfView * .5f));
+}
+
+double AZombPlayer::SpreadDegrees() const
+{
+    if (Mode->Drill().State().Equipped == Zomb::Weapon::Shotgun)
+        return FMath::Lerp(Zomb::ShotgunSpreadDegrees, 2., AimAlpha);
+    return .25 * (1. - AimAlpha);
+}
+
 void AZombPlayer::Turn(float Value)
 {
     if (Mode && Mode->Active())
-        AddControllerYawInput(Value);
+        AddControllerYawInput(Value * LookScale());
 }
 
 void AZombPlayer::Look(float Value)
 {
     if (Mode && Mode->Active())
-        AddControllerPitchInput(Value);
+        AddControllerPitchInput(Value * LookScale());
 }
 
 FVector AZombPlayer::Feet() const
 {
     return GetActorLocation() - FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+}
+
+FVector AZombPlayer::PursuitFeet() const
+{
+    // A short jump still leaves the torso in reach. Keep the actual floor
+    // level on stairs and never project through a gallery to the nave.
+    const FVector Here = Feet();
+    FHitResult Floor;
+    if (GetCharacterMovement()->IsFalling() && GetWorld()->LineTraceSingleByObjectType(
+        Floor, Here, Here - FVector(0, 0, 45), FCollisionObjectQueryParams(ECC_WorldStatic)))
+        return Floor.ImpactPoint;
+    return Here;
 }
 
 FVector AZombPlayer::AimOrigin() const
@@ -150,17 +193,22 @@ FVector AZombPlayer::AimOrigin() const
 
 FVector AZombPlayer::Muzzle() const
 {
-    return AimOrigin() + GetControlRotation().RotateVector({42, 13, -12});
+    return AimOrigin() + GetControlRotation().RotateVector(
+        FMath::Lerp(FVector(42, 13, -12), FVector(42, 0, -2), AimAlpha));
 }
 
 bool AZombPlayer::Sprinting() const
 {
-    return bSprint && Mode && Mode->CanSprint() && GetVelocity().SizeSquared2D() > 1;
+    return AimAlpha == 0 && bSprint && Mode && Mode->CanSprint() && GetVelocity().SizeSquared2D() > 1;
 }
 
 void AZombPlayer::StopInput()
 {
     bSprint = false;
+    EndAim();
+    StopJumping();
+    AimAlpha = 0;
+    Camera->SetFieldOfView(90.f);
     ConsumeMovementInputVector();
     GetCharacterMovement()->StopMovementImmediately();
 }
@@ -175,7 +223,13 @@ void AZombPlayer::Tick(float DeltaSeconds)
     const auto& State = Run.State();
     if (Run.Stamina() <= 0)
         bSprint = false;
-    GetCharacterMovement()->MaxWalkSpeed = bSprint && Mode->CanSprint() ? 600.f : 360.f;
+    const bool bReload = State.ReloadUntilUs > State.ElapsedUs;
+    const bool bAim = bAimHeld && Mode->Active() && State.Equipped != Zomb::Weapon::Axe
+        && State.CarriedPlank < 0 && !bReload && GetCharacterMovement()->IsMovingOnGround();
+    AimAlpha = FMath::FInterpConstantTo(AimAlpha, bAim ? 1.f : 0.f, DeltaSeconds, 6.f);
+    Camera->SetFieldOfView(FMath::Lerp(90.f, 65.f, AimAlpha));
+    GetCharacterMovement()->MaxWalkSpeed = AimAlpha > 0 ? FMath::Lerp(360.f, 180.f, AimAlpha)
+        : bSprint && Mode->CanSprint() ? 600.f : 360.f;
 
     // A plank fills both hands, so the two-handed weapons go away.
     const bool bHandsFree = State.CarriedPlank < 0;
@@ -184,7 +238,6 @@ void AZombPlayer::Tick(float DeltaSeconds)
     Shotgun->SetVisibility(State.Equipped == Zomb::Weapon::Shotgun && bHandsFree, true);
     Plank->SetVisibility(State.CarriedPlank >= 0);
 
-    const bool bReload = State.ReloadUntilUs > State.ElapsedUs;
     const float Kick = FMath::Clamp(static_cast<float>(State.NextAttackUs - State.ElapsedUs) / 250000.f, 0.f, 1.f);
     if (Pistol->IsVisible())
     {
@@ -198,8 +251,12 @@ void AZombPlayer::Tick(float DeltaSeconds)
         const double Lock = State.Loaded == 0 ? FMath::SmoothStep(0., .03, Shot)
             * (1. - FMath::SmoothStep(.73, .79, Reload)) : 0.;
         const double Travel = FMath::Max(Cycle, Lock);
-        Pistol->SetRelativeLocationAndRotation({32 - 2 * Recoil + 3 * Tilt, 13 + 3 * Tilt, -17 + 10 * Tilt},
-            FRotator(3 + 9 * Recoil + 9 * Tilt, -5 + 38 * Tilt, -42 * Tilt - 2 * Recoil));
+        // Rear notch (-0.81, 7.85) and front blade (16.18, 7.77) in the
+        // frame XZ plane. Raise the barrel a quarter degree to level them.
+        const FVector Grip = FMath::Lerp(FVector(32, 13, -17), FVector(44, 0, -7.85), AimAlpha);
+        Pistol->SetRelativeLocationAndRotation(Grip + FVector(-2 * Recoil + 3 * Tilt, 3 * Tilt, 10 * Tilt),
+            FRotator(FMath::Lerp(3.f, .28f, AimAlpha) + 9 * Recoil + 9 * Tilt, -5 * (1 - AimAlpha) + 38 * Tilt,
+                -42 * Tilt - 2 * Recoil));
         Slide->SetRelativeLocation({-3.6 * Travel, 0, 0});
         Magazine->SetRelativeLocation({-4 * Drop, 0, -18 * Drop});
         // Rotate about the source pins. The exported meshes share the frame origin.
@@ -211,8 +268,10 @@ void AZombPlayer::Tick(float DeltaSeconds)
         Pivot(Hammer, {-2.9, 0, 4.94}, -32 * (1. - FMath::SmoothStep(0., .044, Shot)));
         Pivot(Trigger, {5.12, 0, 3.58}, -9 * (1. - FMath::SmoothStep(.05, .17, Shot)));
     }
-    Shotgun->SetRelativeLocationAndRotation({(bReload ? 22.0 : 28.0) - Kick * 6, 14, bReload ? -22.0 : -16.0},
-        FRotator(bReload ? 24.f : Kick * 9.f, -4, bReload ? -35.f : 0.f));
+    const FVector Stock = FMath::Lerp(FVector(28, 14, -16), FVector(42, 0, -5.5), AimAlpha);
+    Shotgun->SetRelativeLocationAndRotation(Stock + FVector(-Kick * 6, 0, 0)
+        + (bReload ? FVector(-6, 0, -6) : FVector::ZeroVector),
+        FRotator(bReload ? 24.f : Kick * 9.f, -4 * (1 - AimAlpha), bReload ? -35.f : 0.f));
     if (Axe->IsVisible())
     {
         // The cutting edge reaches the centre of the sweep at 175 ms. A hit

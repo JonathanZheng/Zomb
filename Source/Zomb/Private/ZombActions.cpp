@@ -88,7 +88,7 @@ void AZombGameMode::FireShotgun()
     Zomb::Pellets Struck{};
     const FRotationMatrix View(Player->GetControlRotation());
     const auto Spread = Zomb::PelletSpread(FMath::FRand() * UE_DOUBLE_TWO_PI);
-    const double Edge = FMath::Tan(FMath::DegreesToRadians(Zomb::ShotgunSpreadDegrees));
+    const double Edge = FMath::Tan(FMath::DegreesToRadians(Player->SpreadDegrees()));
     for (std::size_t I = 0; I < Struck.size(); ++I)
     {
         const FVector Aim = View.GetScaledAxis(EAxis::X) + Edge *
@@ -143,7 +143,8 @@ void AZombGameMode::ResolveAttack(bool bAxe)
     }
     else
     {
-        Contact = TraceShot(*Player, Aim);
+        const double Cone = FMath::DegreesToRadians(Player->SpreadDegrees());
+        Contact = TraceShot(*Player, Cone > 0 ? FMath::VRandCone(Aim, Cone) : Aim);
     }
 
     const auto* Enemy = Cast<AZombWalker>(Contact.GetActor());

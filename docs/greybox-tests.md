@@ -35,6 +35,8 @@ The siege sends wave one west and later waves to both entrances. Each spawn plan
 
 `Zomb.Greybox.Shotgun` fires one blast at a walker 0.9, 2.5, 6, 12 and 18 m down the nave and bounds the damage at each range.
 
+![Shotgun spread circle around a walker down the nave](siege/shotgun.png)
+
 `Zomb.Greybox.Reset` presses T in a running siege, while paused, and after death. Nothing happens during play. While paused the first press asks and the second starts over. The siege runs above press T once at dawn. `Zomb.Greybox.World` checks the advice at the bottom of the HUD as the six planks run out.
 
 ![Bottom line of the HUD after the last plank is used](siege/noplanks.png)

@@ -411,6 +411,61 @@ Tally Play(std::uint32_t Seed, std::int64_t ShotEveryUs)
     return Result;
 }
 
+void CheckPowerAndTraps()
+{
+    Encounter Run;
+    Run.Restart({Spawn(Entrance::West, EnemyKind::Brute), Spawn(Entrance::Side, EnemyKind::Runner)});
+    const auto& State = Run.State();
+    const Encounter::Occupants Both{true, true};
+    REQUIRE(State.Kits == 2 && State.Mains == Power::On);
+    REQUIRE(!Run.PlaceTrap(2, Trap::Plate) && !Run.PlaceTrap(0, Trap::None));
+    REQUIRE(Run.PlaceTrap(0, Trap::Plate) && !Run.PlaceTrap(0, Trap::Snare));
+    REQUIRE(State.Kits == 1 && Run.Trigger(0, {}) == Trap::None);
+    Run.TripPower();
+    REQUIRE(Run.Trigger(0, Both) == Trap::None);
+    Run.TripPower();
+    Run.ToggleDiagnostic();
+    REQUIRE(State.Mains == Power::Tripped && State.Traps[0] == Trap::Plate);
+    REQUIRE(State.Walkers[0].Health == 200 && State.Walkers[1].Health == 50);
+
+    Run.HoldBreaker();
+    Run.Advance(3 * Second - 1);
+    Run.ReleaseBreaker();
+    Run.Advance(Second);
+    REQUIRE(State.Mains == Power::Tripped);
+    Run.HoldBreaker();
+    Run.Advance(3 * Second - Stats(EnemyKind::Brute).TellUs);
+    Run.Advance(Stats(EnemyKind::Brute).TellUs, {}, {Target::Player});
+    REQUIRE(State.Health == 70 && State.BreakerStartUs < 0 && State.Mains == Power::Tripped);
+    Run.HoldBreaker();
+    Run.Advance(3 * Second - 1);
+    REQUIRE(State.Mains == Power::Tripped && Run.Trigger(0, Both) == Trap::None);
+    Run.Advance(1);
+    REQUIRE(State.Mains == Power::On && Run.Trigger(0, Both) == Trap::Plate);
+    REQUIRE(State.Walkers[0].Health == 100 && State.Walkers[1].Health == 0);
+    REQUIRE(Run.Trigger(0, Both) == Trap::None && State.Walkers[0].Health == 100);
+    Run.TripPower();
+    REQUIRE(State.Mains == Power::Tripped && Run.PlaceTrap(0, Trap::Plate));
+    Run.HoldBreaker();
+    Run.Advance(3 * Second);
+    REQUIRE(Run.Trigger(0, {false, true}) == Trap::None && State.Traps[0] == Trap::Plate);
+    REQUIRE(Run.Trigger(0, Both) == Trap::Plate && State.Walkers[0].Health == 0);
+    REQUIRE(!Run.PlaceTrap(1, Trap::Snare));
+
+    Run.Restart({Spawn(Entrance::West, EnemyKind::Brute), Spawn(Entrance::Side, EnemyKind::Runner)});
+    Run.TripPower();
+    Run.Advance(600'000, {}, {Target::Player, Target::DashRange});
+    REQUIRE(State.Walkers[1].Tell.Dashing);
+    REQUIRE(Run.PlaceTrap(1, Trap::Snare) && Run.Trigger(1, Both) == Trap::Snare);
+    REQUIRE(!State.Walkers[1].Tell.Dashing && State.Walkers[0].Tell.Aim == Target::None);
+    REQUIRE(Run.FirePistol(1, Hit::Body));
+    Run.Advance(4 * Second - 1, {}, {Target::Player, Target::Player});
+    REQUIRE(State.Health == 100 && !Run.CanWalkerAttack(0) && !Run.CanWalkerAttack(1));
+    REQUIRE(Run.Trigger(1, Both) == Trap::None);
+    Run.Advance(1);
+    REQUIRE(Run.CanWalkerAttack(0) && Run.CanWalkerAttack(1));
+}
+
 void CheckFullSieges()
 {
     for (auto Seed : Seeds)
@@ -433,6 +488,7 @@ void CheckFullSieges()
 
 int main()
 {
+    CheckPowerAndTraps();
     CheckSchedule();
     CheckTransitions();
     CheckCachePlanks();

@@ -28,12 +28,18 @@ Scripts/ue-mac.sh play
 | Left click, 1, 2, 3, R | Attack, select pistol, axe or shotgun, reload |
 | E | Take the shotgun, open the nearest cache or take one plank |
 | Hold E at a clear opening | Fit a board in three uninterrupted seconds |
+| Hold F below stair B | Reset the breaker in three uninterrupted seconds |
+| Z, X on a marked stair landing | Spend one kit on a wire snare or arc plate |
 | Q | Leave the carried plank at your feet |
 | P | Pause or resume |
 | T | Start over at once after death or dawn. During a siege, pause with P and press T twice |
 | L, H, K | Toggle diagnostic work lights, change HUD size, request a viewport capture |
 
 Each wave is a 90-second assault and a 25-second lull. Attackers arrive in three groups, 30 seconds apart. Survivors stay through the lull, and so do your boards, supplies and wounds. From wave two they also use the side gate. A bell tolls over each entrance about to be attacked and a caption names it. The panels at the top left track both entrances and which way they lie from your view.
+
+The bells for waves three and five cut the work lights and disable arc plates. Follow the lanterns and glowing stair edges to the breaker above the east cache. Releasing F, stepping away or taking damage cancels the reset. The diagnostic L key cannot restore a tripped breaker.
+
+Two kits last the entire siege. Stand inside the amber corners halfway up either stair to set one trap there. A snare stops the infected on the landing for four seconds, even in the dark. A live plate hits each infected on it for 100 damage. A dark plate keeps its charge and checks for occupants when power returns. Both traps fire once and spare the player.
 
 To practise the repair route, let the first pair break in. Shoot one, retreat up the **A** stair beside the doors, cross the organ loft and gallery, then descend **B** toward the breaker. Open the cache, pick up one of the two staged planks and return through the south aisle.
 
@@ -51,7 +57,7 @@ Tests/run.sh -O2 -DNDEBUG
 Tests/run.sh -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 ```
 
-The [game](docs/game.md), [technical](docs/technical.md) and [art](docs/art.md) plans describe the larger siege. The axe rack is a landmark. Finished assets, traps and power failures are still missing, so the lights stay on in waves three and five.
+The [game](docs/game.md), [technical](docs/technical.md) and [art](docs/art.md) plans describe the larger siege. The axe rack is a landmark. The traps use placeholder shapes and drill sounds.
 
 ## Accessibility gaps
 

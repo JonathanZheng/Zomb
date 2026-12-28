@@ -13,6 +13,8 @@
 #include "InputKeyEventArgs.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Pursuit.h"
 #include "ZombCathedral.h"
 #include "ZombGameMode.h"
@@ -599,6 +601,7 @@ private:
         Test.TestTrue(TEXT("Restart moves the cache planks back"),
             Mode->Scene()->PlankLocation(2).Equals(PlankHome(0), 1) && Mode->Scene()->PlankLocation(3).Equals(PlankHome(1), 1));
         Mode->StartSiege(Zomb::PlanSiege(51), 4);
+        Test.TestFalse(TEXT("Wave five starts dark"), Mode->LightsOn());
         Test.TestTrue(TEXT("Wave five can start on its own"), State.ElapsedUs == 4 * Zomb::Encounter::WaveUs &&
             Mode->BellCaption() == TEXT("BELL   /   WEST DOORS + SIDE GATE   /   BRUTE"));
         Mode->RestartDrill();
@@ -632,6 +635,7 @@ private:
         MostAlive = FMath::Max(MostAlive, Alive);
         if (Run.Lull() && !bLull && State.Result == Zomb::Outcome::Running)
         {
+            Test.TestEqual(TEXT("Power stays out across bells without a reset"), Mode.LightsOn(), Run.WaveIndex() < 2);
             constexpr int32 Arrived[] = {6, 14, 24, 33};
             Test.TestEqual(TEXT("Arrivals by the lull"), Seen.Num(), Arrived[Lulls]);
             Test.TestEqual(TEXT("The lull names the next pressure point"), Mode.BellCaption(), FString(Lulls < 2 ?
@@ -1365,6 +1369,121 @@ bool FZombSiegeSmoke::RunTest(const FString& Parameters)
     for (const uint32 Seed : {1, 7, 51})
         AddCommand(new FZombFullSiege(*this, Seed));
     AddCommand(new FZombFullSiege(*this, 51, true));
+    return true;
+}
+
+class FZombBreakerRun final : public IAutomationLatentCommand
+{
+public:
+    explicit FZombBreakerRun(FAutomationTestBase& InTest) : Test(InTest) {}
+
+    bool Update() override
+    {
+        auto* World = GameWorld();
+        auto* Mode = World ? World->GetAuthGameMode<AZombGameMode>() : nullptr;
+        auto* Player = World ? Cast<AZombPlayer>(UGameplayStatics::GetPlayerCharacter(World, 0)) : nullptr;
+        if (!Test.TestNotNull(TEXT("Game mode"), Mode) || !Test.TestNotNull(TEXT("Player"), Player))
+            return true;
+        auto& Controller = *CastChecked<APlayerController>(Player->GetController());
+        const auto& State = Mode->Drill().State();
+        const auto& Layout = Zomb::Cathedral();
+        const FVector A = Zomb::World(Layout.Landings[0]), B = Zomb::World(Layout.Landings[1]);
+        auto Place = [&](FVector Feet, FRotator View)
+        {
+            Player->SetActorLocation(Feet + FVector(0, 0, 91), false, nullptr, ETeleportType::TeleportPhysics);
+            Controller.SetControlRotation(View);
+        };
+        if (GetCurrentRunTime() > 45)
+        {
+            Test.AddError(TEXT("Breaker run timed out"));
+            Mode->RestartDrill();
+            return true;
+        }
+        if (State.ElapsedUs < WaitUntil)
+            return false;
+        switch (Step)
+        {
+        case 0:
+            Mode->StartSiege(Zomb::PlanSiege(51), 2);
+            Mode->ToggleLights();
+            Test.TestFalse(TEXT("L cannot bypass a wave trip"), Mode->LightsOn());
+            Place(A - FVector(0, 95, 0), FRotator(-49, 90, 0));
+            Tap(Controller, EKeys::X);
+            WaitUntil = State.ElapsedUs + 800'000;
+            break;
+        case 1:
+            if (bShots)
+                Mode->CaptureView();
+            ++Step;
+            return false;
+        case 2:
+            Test.TestTrue(TEXT("Player leaves dark plate armed"), State.Traps[0] == Zomb::Trap::Plate);
+            Place(Zomb::World(Layout.Breaker) - FVector(110, 0, 0), FRotator(-7, 0, 0));
+            Send(Controller, EKeys::F, IE_Pressed);
+            WaitUntil = State.ElapsedUs + 1'500'000;
+            break;
+        case 3:
+            Test.TestTrue(TEXT("Holding the breaker"), State.BreakerStartUs >= 0 && !Mode->LightsOn());
+            if (bShots)
+                Mode->CaptureView();
+            break;
+        case 4:
+            Place(B, FRotator::ZeroRotator);
+            break;
+        case 5:
+            Test.TestTrue(TEXT("Leaving the panel cancels work"), State.BreakerStartUs < 0);
+            Send(Controller, EKeys::F, IE_Released, 0);
+            Place(Zomb::World(Layout.Breaker) - FVector(110, 0, 0), FRotator(-7, 0, 0));
+            break;
+        case 6:
+            Send(Controller, EKeys::F, IE_Pressed);
+            WaitUntil = State.ElapsedUs + 2'900'000;
+            break;
+        case 7:
+            Test.TestFalse(TEXT("No partial credit from first hold"), Mode->LightsOn());
+            if (TActorIterator<AZombWalker> It{World})
+            {
+                Victim = It->Id();
+                It->SetActorLocation(A + FVector(0, 0, 91), false, nullptr, ETeleportType::TeleportPhysics);
+            }
+            break;
+        case 8:
+            if (!Mode->LightsOn())
+                return false;
+            Send(Controller, EKeys::F, IE_Released, 0);
+            Test.TestTrue(TEXT("Restoration fires occupied plate"), Victim >= 0 &&
+                State.Walkers[Victim].Health == 0 && State.Traps[0] == Zomb::Trap::None);
+            Place(B - FVector(0, 95, 0), FRotator(-48, 90, 0));
+            Tap(Controller, EKeys::Z);
+            WaitUntil = State.ElapsedUs + 800'000;
+            break;
+        case 9:
+            Test.TestTrue(TEXT("Other landing takes last kit"), State.Kits == 0 && State.Traps[1] == Zomb::Trap::Snare);
+            if (bShots)
+                Mode->CaptureView();
+            break;
+        default:
+            Mode->RestartDrill();
+            Test.TestTrue(TEXT("Restart clears traps"), State.Kits == 2 && State.Traps[1] == Zomb::Trap::None);
+            return true;
+        }
+        ++Step;
+        return false;
+    }
+
+private:
+    FAutomationTestBase& Test;
+    const bool bShots = FParse::Param(FCommandLine::Get(), TEXT("ZombPowerShots"));
+    int32 Step = 0, Victim = -1;
+    int64 WaitUntil = 0;
+};
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZombPowerSmoke, "Zomb.Greybox.Power",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FZombPowerSmoke::RunTest(const FString& Parameters)
+{
+    AddCommand(new FZombBreakerRun(*this));
     return true;
 }
 

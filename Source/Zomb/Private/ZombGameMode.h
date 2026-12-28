@@ -32,7 +32,7 @@ public:
     bool Preparing() const { return !bStarted; }
     bool Active() const;
     bool LargeHud() const { return bLargeHud; }
-    bool LightsOn() const { return bLights; }
+    bool LightsOn() const { return Run.State().Mains == Zomb::Power::On; }
     FString BellCaption() const; // Who comes next. Empty when there is nothing to announce.
     FString BreachCaption() const;
     FString Bearing(Zomb::Entrance Door) const; // Where that entrance is from the defender's view.
@@ -48,6 +48,11 @@ public:
     void PressReset(); // The T key.
     void PauseDrill();
     void ToggleLights();
+    void HoldBreaker();
+    void ReleaseBreaker() { Run.ReleaseBreaker(); }
+    void PlaceSnare() { PlaceTrap(Zomb::Trap::Snare); }
+    void PlacePlate() { PlaceTrap(Zomb::Trap::Plate); }
+    FString TrapCaption() const;
     void CaptureView();
     void ToggleHud() { bLargeHud = !bLargeHud; }
     void Attack();
@@ -83,6 +88,11 @@ private:
     void PlayGasp(FVector Where);
     void StopDrillCues();
     void SetPowerAudio();
+    void ApplyPower();
+    bool NearBreaker() const;
+    int32 LandingAt(FVector Feet) const;
+    void PlaceTrap(Zomb::Trap Kind);
+    void CheckTraps();
     void BeginWave();
     void PlayBell(Zomb::Arrivals Coming);
     void PlayBoardChange(Zomb::Entrance Entrance, std::size_t Index, int OldHealth, int NewHealth, bool bBreach);
@@ -117,7 +127,8 @@ private:
     bool bStarted = false;
     bool bRepairHeld = false;
     bool bConfirmReset = false;
-    bool bLights = true;
+    int64 LastTrapUs = -1;
+    FString TrapMessage;
     bool bLargeHud = false;
     bool bProfile = false;
 };

@@ -6,6 +6,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundWave.h"
+#include "Sound/SoundWaveProcedural.h"
 #include "ZombCathedral.h"
 #include "ZombGameMode.h"
 #include "ZombPlayer.h"
@@ -77,6 +78,34 @@ void AZombGameMode::PlayCue(Cue Sound, FVector Where, float Volume, float Pitch)
         if (auto* Shot = UGameplayStatics::SpawnSoundAtLocation(this, Clip, Where, FRotator::ZeroRotator,
             Volume, Pitch, 0, SoundSpace.Get()))
             OneShots.Add(Shot);
+    }
+}
+
+// A short inhalation from filtered noise, one voice per dash.
+void AZombGameMode::PlayGasp(FVector Where)
+{
+    if (!SoundSpace)
+        return;
+    constexpr int32 Rate = 24000;
+    FRandomStream Noise(52);
+    TArray<int16> Samples;
+    float Breath = 0;
+    for (int32 I = 0; I < Rate / 3; ++I)
+    {
+        const float T = 3.f * I / Rate;
+        Breath += (Noise.FRandRange(-1.f, 1.f) - Breath) * (0.15f + T * 0.3f);
+        Samples.Add(static_cast<int16>(Breath * 26000 * FMath::Sin(PI * T)));
+    }
+    auto* Inhale = NewObject<USoundWaveProcedural>();
+    Inhale->SetSampleRate(Rate);
+    Inhale->NumChannels = 1;
+    Inhale->Duration = 1.f / 3;
+    Inhale->QueueAudio(reinterpret_cast<const uint8*>(Samples.GetData()), Samples.Num() * sizeof(int16));
+    if (auto* Voice = UGameplayStatics::SpawnSoundAtLocation(this, Inhale, Where, FRotator::ZeroRotator,
+        1, 1, 0, SoundSpace.Get()))
+    {
+        OneShots.Add(Voice);
+        Voice->FadeOut(0.4f, 0);
     }
 }
 

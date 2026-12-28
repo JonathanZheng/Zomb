@@ -37,6 +37,36 @@ Point QueueSlot(int Lane, int Ahead, Entrance Door)
     return ApproachPoint(Door, Lane, -62.0 - 112.0 * Ahead);
 }
 
+int QueueAhead(const EncounterState& State, const QueuePositions& Outside, std::size_t Id)
+{
+    const auto& Enemy = State.Walkers[Id];
+    if (!Outside[Id])
+        return 0;
+    const double Depth = DoorLocal(*Outside[Id], Enemy.Door).X;
+    int Ahead = 0;
+    for (std::size_t I = 0; I < Outside.size(); ++I)
+    {
+        const auto& Other = State.Walkers[I];
+        if (!Outside[I] || Other.Door != Enemy.Door || Other.Lane != Enemy.Lane)
+            continue;
+        const double OtherDepth = DoorLocal(*Outside[I], Enemy.Door).X;
+        if (OtherDepth > Depth || (OtherDepth == Depth && I < Id))
+            ++Ahead;
+    }
+    return Ahead;
+}
+
+bool InStrikeArc(EnemyKind Kind, Point From, Point Forward, Point Player)
+{
+    const double Reach = Kind == EnemyKind::Brute ? 130 : 96;
+    if (PathLength(From, Player) > Reach)
+        return false;
+    const double X = Player.X - From.X, Y = Player.Y - From.Y;
+    // A 90 degree slam and a narrower 60 degree dash.
+    const double Cosine = Kind == EnemyKind::Brute ? 0.707107 : 0.866025;
+    return X * Forward.X + Y * Forward.Y >= Cosine * std::hypot(X, Y);
+}
+
 bool Entered(Point Feet, Entrance Door)
 {
     return DoorLocal(Feet, Door).X >= 45;

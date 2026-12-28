@@ -383,6 +383,37 @@ bool ShotgunBlast()
     return true;
 }
 
+bool ShotgunAgainstSpecials()
+{
+    Encounter Game;
+    Game.Restart({Spawn(Entrance::West, EnemyKind::Runner), Spawn(Entrance::West, EnemyKind::Brute)});
+    const auto& Runner = Game.State().Walkers[0];
+    const auto& Brute = Game.State().Walkers[1];
+    VERIFY_DRILL(Game.TakeShotgun());
+
+    // Both have started their attacks, and the runner is already charging.
+    Game.Advance(700'000, {}, {Target::DashRange, Target::Player});
+    VERIFY_DRILL(Runner.Tell.Dashing && Brute.Tell.Aim == Target::Player);
+    const auto SlamUs = Brute.Tell.DueUs;
+
+    // A full blast hurts the brute without cancelling its slam or the charge beside it.
+    VERIFY_DRILL(Game.FireShotgun({1, 1, 1, 1, 1, 1, 1, 1}));
+    VERIFY_DRILL(Brute.Health == 80 && Brute.LastDamage == 120 && Brute.StaggerUntilUs == 0);
+    VERIFY_DRILL(Brute.Tell.Aim == Target::Player && Brute.Tell.DueUs == SlamUs && Runner.Tell.Dashing);
+    Game.Advance(SlamUs - Game.State().ElapsedUs, {}, {Target::None, Target::Player});
+    VERIFY_DRILL(Game.State().Health == 70 && Brute.LastAttackUs == SlamUs);
+
+    // One pellet stops a charge, and the runner survives it.
+    Game.Restart({Spawn(Entrance::West, EnemyKind::Runner)});
+    VERIFY_DRILL(Game.TakeShotgun());
+    Game.Advance(700'000, {}, {Target::DashRange});
+    VERIFY_DRILL(Runner.Tell.Dashing && Game.FireShotgun({0, -1, -1, -1, -1, -1, -1, -1}));
+    VERIFY_DRILL(Runner.Health == 35 && Runner.Tell.Aim == Target::None && !Runner.Tell.Dashing);
+    Game.Advance(199'999, {}, {Target::Player});
+    VERIFY_DRILL(Game.State().Health == 100 && !Game.CanWalkerAttack(0));
+    return true;
+}
+
 // Empties the tube with four shells in reserve.
 bool EmptyShotgun(Encounter& Game)
 {
@@ -528,7 +559,7 @@ int main()
 {
     if (!WaveAndLull() || !ScriptedDrill() || !RepairDeadline() || !HeldEntrance() || !Interruptions()
         || !DamagePriorityAndRestart() || !StagedStock() || !PistolAndReload() || !ShotgunBlast()
-        || !InterruptedShellReload() || !CacheClaims() || !AxeAndStamina())
+        || !ShotgunAgainstSpecials() || !InterruptedShellReload() || !CacheClaims() || !AxeAndStamina())
         return 1;
     std::puts("Encounter passed: wave, combat, shotgun, stamina, stock, caches, repair at 100 s and 115 s, held entrance, late failure, death and restart.");
     return 0;

@@ -75,6 +75,7 @@ private:
     void LoadDrillAudio();
     USoundWave* Wave(Zomb::Cue Sound) const;
     void PlayCue(Zomb::Cue Sound, FVector Where, float Volume = 1.f, float Pitch = 1.f);
+    void PlayGasp(FVector Where);
     void StopDrillCues();
     void SetPowerAudio();
     void PlayBell();

@@ -10,7 +10,6 @@ namespace
 constexpr int EncounterMagazineSize = 12;
 constexpr int EncounterTubeSize = 4;
 constexpr int EncounterPelletDamage = 15;
-constexpr int EncounterMeleeDamage = 10;
 constexpr int EncounterFullHealth = 100;
 constexpr int EncounterDressing = 30;
 
@@ -44,7 +43,8 @@ void Encounter::Restart(const SpawnPlan& Plan)
     for (std::size_t Id = 0; Id < Plan.size(); ++Id)
     {
         auto& Enemy = Run.Walkers[Id];
-        Enemy.Door = Plan[Id];
+        Enemy.Door = Plan[Id].Door;
+        Enemy.Kind = Plan[Id].Kind;
         Enemy.Lane = NextLane[static_cast<std::size_t>(Enemy.Door)]++ % 2;
     }
     Advance(0); // Release the opening pair before the first input.
@@ -63,7 +63,17 @@ std::int64_t Encounter::NextContactEvent(const Targets& InReach, std::int64_t En
     for (std::size_t Id = 0; Id < Run.Walkers.size(); ++Id)
     {
         Walker& Enemy = Run.Walkers[Id];
-        const Target Aim = InReach[Id];
+        // Special attacks commit to a heading. Losing reach spends the attack
+        // even if the player comes back into view on the other side.
+        if (Enemy.Tell.Aim == Target::Player && Enemy.Kind != EnemyKind::Walker)
+        {
+            if (Enemy.Tell.Dashing && InReach[Id] == Target::Player)
+                return Run.ElapsedUs;
+            EndUs = (std::min)(EndUs, Enemy.Tell.DueUs);
+            continue;
+        }
+        const Target Aim = InReach[Id] != Target::DashRange ? InReach[Id] :
+            Enemy.Kind == EnemyKind::Runner ? Target::Player : Target::None;
         if (Enemy.Health <= 0 || Aim == Target::None || (Aim == Target::Board && Breached(Enemy.Door)))
         {
             Enemy.Tell = {};
@@ -79,23 +89,33 @@ std::int64_t Encounter::NextContactEvent(const Targets& InReach, std::int64_t En
             continue;
         }
         if (Enemy.Tell.Aim != Aim)
-            Enemy.Tell = {Aim, Run.ElapsedUs + WindupUs};
+            Enemy.Tell = {Aim, Run.ElapsedUs + Stats(Enemy.Kind).TellUs};
         EndUs = (std::min)(EndUs, Enemy.Tell.DueUs);
     }
     return EndUs;
 }
 
-void Encounter::ResolveContacts()
+void Encounter::ResolveContacts(const Targets& InReach)
 {
     for (std::size_t Id = 0; Id < Run.Walkers.size(); ++Id)
     {
-        auto& Tell = Run.Walkers[Id].Tell;
-        if (Tell.DueUs != Run.ElapsedUs)
+        auto& Enemy = Run.Walkers[Id];
+        auto& Tell = Enemy.Tell;
+        if (Tell.DueUs != Run.ElapsedUs && !(Tell.Dashing && InReach[Id] == Target::Player))
             continue;
 
         const Target Aim = Tell.Aim;
+        if (Aim == Target::Player && Enemy.Kind == EnemyKind::Runner && !Tell.Dashing
+            && InReach[Id] != Target::Player)
+        {
+            Tell.Dashing = true;
+            Tell.DueUs += DashUs;
+            continue;
+        }
         Tell = {};
-        if (Aim == Target::Board)
+        if (Aim == Target::Player && InReach[Id] != Target::Player)
+            RecordAttack(static_cast<int>(Id), false); // Committed miss.
+        else if (Aim == Target::Board)
             AttackBoard(static_cast<int>(Id));
         else if (Aim == Target::Player)
             AttackPlayer(static_cast<int>(Id));
@@ -141,7 +161,7 @@ void Encounter::Advance(std::int64_t DeltaUs, Conditions Input, const Targets& I
             Run.RepairUs += NextUs - Run.ElapsedUs;
         }
         AdvanceClock(NextUs - Run.ElapsedUs, Input.Sprinting);
-        ResolveContacts();
+        ResolveContacts(InReach);
         if (RepairReserved() && Run.RepairUs == RepairDurationUs)
             CompleteRepair();
     }
@@ -153,7 +173,7 @@ void Encounter::Advance(std::int64_t DeltaUs, Conditions Input, const Targets& I
         if (!Enemy.Spawned && Run.ElapsedUs >= ReleaseUs)
         {
             Enemy.Spawned = true;
-            Enemy.Health = 50;
+            Enemy.Health = Stats(Enemy.Kind).Health;
             Enemy.NextAttackUs = ReleaseUs;
         }
     }
@@ -217,8 +237,10 @@ void Encounter::HitWalker(int WalkerId, int Damage)
     Enemy.LastDamage = Damage;
     Enemy.LastHitUs = Run.ElapsedUs;
     Enemy.Health = (std::max)(0, Enemy.Health - Damage);
-    Enemy.StaggerUntilUs = Run.ElapsedUs + 200'000;
-    Enemy.Tell = {};
+    if (Enemy.Kind != EnemyKind::Brute)
+        Enemy.StaggerUntilUs = Run.ElapsedUs + 200'000;
+    if (Enemy.Kind != EnemyKind::Brute || !Enemy.Health)
+        Enemy.Tell = {};
 }
 
 bool Encounter::FirePistol(int WalkerId, Hit Contact)
@@ -345,12 +367,14 @@ bool Encounter::AttackBoard(int WalkerId)
 {
     if (!CanWalkerAttack(WalkerId))
         return false;
-    const Entrance Door = Run.Walkers[EncounterSlot(WalkerId)].Door;
+    const auto& Enemy = Run.Walkers[EncounterSlot(WalkerId)];
+    const Entrance Door = Enemy.Door;
     if (Breached(Door))
         return false;
     auto& Boards = Run.BoardsAt(Door);
     RecordAttack(WalkerId, Boards[0] == 0);
-    Boards[Boards[0] > 0 ? 0 : 1] -= EncounterMeleeDamage;
+    auto& Board = Boards[Boards[0] > 0 ? 0 : 1];
+    Board = (std::max)(0, Board - Stats(Enemy.Kind).BoardDamage);
     if (Door == Run.RepairDoor)
         CancelRepair();
     return true;
@@ -361,7 +385,7 @@ bool Encounter::AttackPlayer(int WalkerId)
     if (!CanWalkerAttack(WalkerId))
         return false;
     RecordAttack(WalkerId, false);
-    return DamagePlayer(EncounterMeleeDamage);
+    return DamagePlayer(Stats(Run.Walkers[EncounterSlot(WalkerId)].Kind).PlayerDamage);
 }
 
 bool Encounter::DamagePlayer(int Amount)

@@ -1,7 +1,7 @@
 #include "ZombGameMode.h"
 
 #include "BoardAudio.h"
-
+#include "CollisionShape.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "GameFramework/Controller.h"
@@ -77,7 +77,12 @@ void AZombGameMode::StartDrill()
     Zomb::SpawnPlan Plan{};
     if (FParse::Param(FCommandLine::Get(), TEXT("ZombBothEntrances")))
         for (std::size_t I = 1; I < Plan.size(); I += 2)
-            Plan[I] = Zomb::Entrance::Side;
+            Plan[I].Door = Zomb::Entrance::Side;
+    if (FParse::Param(FCommandLine::Get(), TEXT("ZombMixed")))
+    {
+        Plan[0].Kind = Zomb::EnemyKind::Runner;
+        Plan[1].Kind = Zomb::EnemyKind::Brute;
+    }
     StartAssault(Plan);
 }
 
@@ -183,11 +188,17 @@ void AZombGameMode::SyncActors()
             FActorSpawnParameters Params;
             Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding;
             const auto& Walker = Run.State().Walkers[I];
-            const FVector Spawn = Zomb::World(Zomb::ApproachPoint(Walker.Door, Walker.Lane, -570)) + FVector(0, 0, 91);
+            const auto Size = Zomb::Stats(Walker.Kind);
+            const FVector Spawn = Zomb::World(Zomb::ApproachPoint(Walker.Door, Walker.Lane, -570))
+                + FVector(0, 0, FMath::Max(Size.HalfHeight, 88.f) + 3);
+            // Check the actual size before growing the default capsule.
+            if (GetWorld()->OverlapBlockingTestByChannel(Spawn, FQuat::Identity, ECC_GameTraceChannel1,
+                FCollisionShape::MakeCapsule(Size.Radius, Size.HalfHeight)))
+                continue;
             const FRotator Facing = Walker.Door == Zomb::Entrance::West ? FRotator::ZeroRotator : FaceWest;
             Enemy = GetWorld()->SpawnActor<AZombWalker>(Spawn, Facing, Params);
             if (Enemy)
-                Enemy->Assemble(*Cathedral, I);
+                Enemy->Assemble(*Cathedral, I, Walker.Kind);
         }
         if (Enemy)
             Enemy->Pose(Run.State().ElapsedUs, Run.State().Walkers[I]);
@@ -218,16 +229,15 @@ void AZombGameMode::Tick(float DeltaSeconds)
 
     static const Zomb::Routes Paths(Zomb::Cathedral());
     Zomb::Encounter::Targets Contacts{};
-    int32 Waiting[2][2] = {};
+    Zomb::QueuePositions Outside{};
+    for (int32 I = 0; I < Walkers.Num(); ++I)
+        if (Walkers[I] && Walkers[I]->IsOutside())
+            Outside[I] = Zomb::Position(Walkers[I]->Feet());
     for (int32 I = 0; I < Walkers.Num(); ++I)
     {
         if (auto* Enemy = Walkers[I].Get())
         {
-            const auto& Walker = State.Walkers[I];
-            auto& Ahead = Waiting[static_cast<int32>(Walker.Door)][Walker.Lane];
-            Contacts[I] = Enemy->Pursue(Run, Paths, Player->Feet(), Ahead);
-            if (Enemy->IsOutside())
-                ++Ahead;
+            Contacts[I] = Enemy->Pursue(Run, Paths, Player->Feet(), Zomb::QueueAhead(State, Outside, I));
         }
     }
 
@@ -256,11 +266,17 @@ void AZombGameMode::Tick(float DeltaSeconds)
         bNewPair |= !Old.Spawned && Now.Spawned;
         if (!Walkers[I])
             continue;
-        if (Now.Tell.Aim != Zomb::Target::None && Now.Tell.DueUs != Old.Tell.DueUs &&
+        if (Now.Kind == Zomb::EnemyKind::Runner && Now.Tell.Aim == Zomb::Target::Player)
+        {
+            if (!Now.Tell.Dashing && Now.Tell.DueUs != Old.Tell.DueUs)
+                PlayGasp(Walkers[I]->GetActorLocation());
+        }
+        else if (Now.Tell.Aim != Zomb::Target::None && Now.Tell.DueUs != Old.Tell.DueUs &&
             (LastLungeUs[I] < 0 || State.ElapsedUs - LastLungeUs[I] >= Zomb::Encounter::WalkerCooldownUs))
         {
             LastLungeUs[I] = State.ElapsedUs;
-            PlayCue(Zomb::Cue::Lunge, Walkers[I]->GetActorLocation(), 0.72f);
+            PlayCue(Now.Kind == Zomb::EnemyKind::Brute ? Zomb::Cue::Brute : Zomb::Cue::Lunge,
+                Walkers[I]->GetActorLocation(), 0.72f);
         }
         if (Now.LastAttackUs != Old.LastAttackUs && Contacts[I] == Zomb::Target::Player)
             PlayCue(Zomb::Cue::Impact, Player->AimOrigin(), 0.9f, 0.83f);

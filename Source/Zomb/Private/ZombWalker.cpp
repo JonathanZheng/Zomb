@@ -24,19 +24,24 @@ AZombWalker::AZombWalker()
     Movement->AvoidanceConsiderationRadius = 150.f;
 }
 
-void AZombWalker::Assemble(AZombCathedral& Scene, int32 Index)
+void AZombWalker::Assemble(AZombCathedral& Scene, int32 Index, Zomb::EnemyKind Kind)
 {
     Slot = Index;
+    const auto Size = Zomb::Stats(Kind);
+    GetCapsuleComponent()->SetCapsuleSize(Size.Radius, Size.HalfHeight);
+    GetCharacterMovement()->MaxWalkSpeed = Size.Speed;
     auto* Root = GetRootComponent();
-    const FColor Coat(149, 50, 56);
+    const double W = Size.Radius / 34.0, H = Size.HalfHeight / 88.0;
+    const FColor Coat = Kind == Zomb::EnemyKind::Runner ? FColor(210, 133, 34) :
+        Kind == Zomb::EnemyKind::Brute ? FColor(65, 100, 121) : FColor(149, 50, 56);
     const FColor Limbs(93, 55, 66);
-    Scene.Part(Root, {0, 0, 14}, {36, 44, 68}, Coat, true);
-    Head = Scene.Part(Root, {7, 0, 65}, {30, 29, 31}, {238, 185, 148}, true);
-    Scene.Part(Root, {22, 0, 68}, {2, 26, 6}, {43, 29, 32});
+    Torso = Scene.Part(Root, {0, 0, 14 * H}, {36 * W, 44 * W, 68 * H}, Coat, true);
+    Head = Scene.Part(Root, {7, 0, 65 * H}, {30, 29, 31}, {238, 185, 148}, true);
+    Eyes = Scene.Part(Root, {22, 0, 65 * H + 3}, {2, 26, 6}, {43, 29, 32});
     for (int32 Side : {-1, 1})
     {
-        Arms.Add(Scene.Part(Root, {14, Side * 29.0, 12}, {70, 14, 14}, Coat, true));
-        Legs.Add(Scene.Part(Root, {0, Side * 12.0, -53}, {19, 17, 68}, Limbs, true));
+        Arms.Add(Scene.Part(Root, {}, {70 * H, 14 * W, 14 * W}, Coat, true));
+        Legs.Add(Scene.Part(Root, {0, Side * 12.0 * W, -53 * H}, {19 * W, 17 * W, 68 * H}, Limbs, true));
     }
     GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 }
@@ -51,7 +56,7 @@ FVector AZombWalker::Feet() const
     return GetActorLocation() - FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
 }
 
-bool AZombWalker::ClearPath(const UWorld& World, Zomb::Point From, Zomb::Point To)
+bool AZombWalker::ClearPath(const UWorld& World, Zomb::Point From, Zomb::Point To, float Radius)
 {
     const FVector A = Zomb::World(From);
     const FVector B = Zomb::World(To);
@@ -63,7 +68,7 @@ bool AZombWalker::ClearPath(const UWorld& World, Zomb::Point From, Zomb::Point T
     const FVector Lift(0, 0, Zomb::ProbeLift);
     return !World.SweepTestByObjectType(A + Lift, B + Lift, FQuat::Identity,
         FCollisionObjectQueryParams(ECC_WorldStatic),
-        FCollisionShape::MakeCapsule(Zomb::ProbeRadius, Zomb::ProbeHalfHeight));
+        FCollisionShape::MakeCapsule(Radius, Zomb::ProbeHalfHeight));
 }
 
 Zomb::Target AZombWalker::Pursue(const Zomb::Encounter& Run, const Zomb::Routes& Paths,
@@ -78,6 +83,15 @@ Zomb::Target AZombWalker::Pursue(const Zomb::Encounter& Run, const Zomb::Routes&
     if (!bEntered && Zomb::Entered(Zomb::Position(Here), Enemy.Door))
         bEntered = true;
 
+    const bool bCommitted = Enemy.Kind != Zomb::EnemyKind::Walker && Enemy.Tell.Aim == Target::Player;
+    const FVector Heading = bCommitted ? GetActorForwardVector() : (PlayerFeet - Here).GetSafeNormal2D();
+    const bool bDashRange = Enemy.Kind == Zomb::EnemyKind::Runner && bEntered && !bCommitted &&
+        Run.CanWalkerAttack(Slot) && FVector::Dist(Here, PlayerFeet) <= 325 &&
+        ClearPath(*GetWorld(), Zomb::Position(Here), Zomb::Position(PlayerFeet));
+    const bool bInArc = Zomb::InStrikeArc(Enemy.Kind, Zomb::Position(Here), Zomb::Position(Heading),
+        Zomb::Position(PlayerFeet));
+    GetCharacterMovement()->MaxWalkSpeed = Enemy.Tell.Dashing ? 620.f : Zomb::Stats(Enemy.Kind).Speed;
+
     Target Strike = Target::None;
     if (!bEntered && !Run.Breached(Enemy.Door))
     {
@@ -85,13 +99,17 @@ Zomb::Target AZombWalker::Pursue(const Zomb::Encounter& Run, const Zomb::Routes&
         if (Ahead == 0 && FVector::Dist2D(Here, Destination) <= 14)
             Strike = Target::Board;
     }
-    else if (FVector::Dist(Here, PlayerFeet) <= 96 &&
+    else if ((bInArc || bDashRange) &&
         !GetWorld()->LineTraceTestByObjectType(Here + FVector(0, 0, 110), PlayerFeet + FVector(0, 0, 110),
             FCollisionObjectQueryParams(ECC_WorldStatic)))
     {
         Destination = PlayerFeet;
-        Strike = Target::Player;
+        Strike = bInArc ? Target::Player : Target::DashRange;
         ReplanUs = 0;
+    }
+    else if (bCommitted)
+    {
+        Destination = Here + Heading * 100;
     }
     else if (!bEntered)
     {
@@ -99,12 +117,32 @@ Zomb::Target AZombWalker::Pursue(const Zomb::Encounter& Run, const Zomb::Routes&
     }
     else if (Now >= ReplanUs || FVector::Dist2D(Here, Destination) < 22)
     {
+        const float Radius = Zomb::Stats(Enemy.Kind).Radius - 1;
+        // A defender against a wall may not fit the brute's sweep. Use
+        // player clearance on links to that endpoint only. Sweeping out
+        // of an initial overlap need not give the same result as sweeping in.
+        const bool bTightGoal = Enemy.Kind == Zomb::EnemyKind::Brute &&
+            GetWorld()->OverlapAnyTestByObjectType(PlayerFeet + FVector(0, 0, Zomb::ProbeLift),
+                FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic),
+                FCollisionShape::MakeCapsule(Radius, Zomb::ProbeHalfHeight));
         Destination = Zomb::World(Paths.Next(Zomb::Position(Here), Zomb::Position(PlayerFeet),
-            [this](auto A, auto B) { return ClearPath(*GetWorld(), A, B); }));
+            [&](auto A, auto B)
+            {
+                const bool bEndpoint = bTightGoal && (Zomb::World(A) == PlayerFeet || Zomb::World(B) == PlayerFeet);
+                return ClearPath(*GetWorld(), A, B, bEndpoint ? Zomb::Stats(Zomb::EnemyKind::Walker).Radius - 1 : Radius);
+            }));
         ReplanUs = Now + 160'000;
     }
 
     const FVector Direction = (Destination - Here).GetSafeNormal2D();
+    if (bCommitted)
+    {
+        if (Enemy.Tell.Dashing && Strike != Target::Player)
+            AddMovementInput(Heading, 1.f, true);
+        else
+            GetCharacterMovement()->StopMovementImmediately();
+        return Strike;
+    }
     if (!bStaggered && Strike == Target::None && FVector::Dist2D(Here, Destination) > 10)
         AddMovementInput(Direction, 1.f, true);
     else
@@ -122,17 +160,27 @@ void AZombWalker::Pose(int64 NowUs, const Zomb::Walker& State)
     const bool bStaggered = NowUs < State.StaggerUntilUs;
     const bool bContact = !bStaggered && State.LastAttackUs >= 0 && NowUs - State.LastAttackUs < 140'000;
     const bool bRaised = State.Tell.Aim != Zomb::Target::None;
+    const auto Size = Zomb::Stats(State.Kind);
+    const double W = Size.Radius / 34.0, H = Size.HalfHeight / 88.0;
+    const bool bCrouch = State.Kind == Zomb::EnemyKind::Runner &&
+        State.Tell.Aim == Zomb::Target::Player && !State.Tell.Dashing;
+    const double Lean = bCrouch ? 48 : State.Tell.Dashing ? 26 : 0;
+    const double Drop = bCrouch ? 24 : 0;
+    Torso->SetRelativeLocationAndRotation({Lean / 3, 0, 14 * H - Drop * 0.6}, FRotator(-Lean, 0, 0));
+    const double Raise = State.Kind == Zomb::EnemyKind::Brute ? 83 : 42;
     const double Phase = NowUs * 0.000008 + Slot * 1.5;
     const double Stride = FMath::Sin(Phase) * FMath::Min(1.0, GetVelocity().Size2D() / 138.0);
     for (int32 I = 0; I < 2; ++I)
     {
         const double Side = I == 0 ? -1.0 : 1.0;
-        const double Angle = bContact ? (State.LowStrike ? -28.0 : 0.0) : bRaised ? 42.0 :
+        const double Angle = bContact ? (State.LowStrike ? -28.0 : 0.0) : bCrouch ? -125.0 : bRaised ? Raise :
             bStaggered ? -85.0 : -57.0 + Side * Stride * 12.0;
         const FRotator Swing(Angle, 0, 0);
-        const FVector Shoulder(bContact && State.LowStrike ? 9 : 0, Side * (bContact ? 22.0 : 29.0), 38);
-        Arms[I]->SetRelativeLocationAndRotation(Shoulder + Swing.Vector() * 35, Swing);
+        const FVector Shoulder(bContact && State.LowStrike ? 9 : 0, Side * (bContact ? 22.0 : 29.0) * W, 38 * H - Drop);
+        Arms[I]->SetRelativeLocationAndRotation(Shoulder + Swing.Vector() * (35 * H), Swing);
         Legs[I]->SetRelativeRotation(FRotator(Side * Stride * 19.0, 0, 0));
     }
-    Head->SetRelativeLocation({bStaggered ? -8.0 : 7.0, 0, 65});
+    const FVector Crown(bStaggered ? -8.0 : 7.0 + Lean * 0.65, 0, 65 * H - Drop - Lean / 3);
+    Head->SetRelativeLocation(Crown);
+    Eyes->SetRelativeLocation(Crown + FVector(15, 0, 3));
 }

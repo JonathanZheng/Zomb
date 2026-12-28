@@ -1,3 +1,4 @@
+#include "BoardAudio.h"
 #include "DrillClock.h"
 #include "DrillProfile.h"
 #include "Encounter.h"
@@ -288,8 +289,23 @@ void CheckBothEntrances()
         Run.Advance(Encounter::RepairDurationUs - 1, Working);
         Run.Advance(1, Blocked);
         REQUIRE(State.Planks[0] == PlankState::Carried && Run.Breached(Door));
+        const BoardAudioSnapshot BeforeRepair(State);
         Run.Advance(Encounter::RepairDurationUs, Working);
         REQUIRE(!Run.Breached(Door) && State.BoardsAt(Door)[0] == 0 && State.BoardsAt(Door)[1] == 60);
+        int RepairCues = 0;
+        BeforeRepair.ForEachChange(State, [&](Entrance Source, std::size_t Board, int Old, int New, bool Breach)
+        {
+            REQUIRE(Source == Door && Board == 1 && Old == 0 && New == 60 && !Breach);
+            ++RepairCues;
+        });
+        REQUIRE(RepairCues == 1);
+        for (int Frame = 0; Frame < 4; ++Frame)
+        {
+            const BoardAudioSnapshot BeforeFrame(State);
+            Run.Advance(16'667);
+            BeforeFrame.ForEachChange(State, [&](auto...) { ++RepairCues; });
+        }
+        REQUIRE(RepairCues == 1);
         REQUIRE(State.Planks[0] == PlankState::Used && Run.PickUp(1));
         Run.Advance(Encounter::RepairDurationUs, Working);
         REQUIRE(State.BoardsAt(Door)[0] == 60 && State.BoardsAt(Other)[0] == 60);

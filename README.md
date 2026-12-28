@@ -2,6 +2,20 @@
 
 A first-person Unreal Engine 5.9 C++ greybox. Survive five waves in a two-storey cathedral until **dawn**, 550 seconds after the first bell. Hold the west doors and the side gate, and replace their boards when they break. The [playtest record](docs/greybox-tests.md) separates tested C++ rules and automated engine checks from the pending playtests.
 
+## Play the app on Mac
+
+Build the app once with the tools listed under [Launch on Mac](#launch-on-mac):
+
+```sh
+Scripts/ue-mac.sh package
+```
+
+This puts `Zomb.app` in the `Applications` folder inside your home folder, replacing any older copy. Keep at least 10 GB of disk space free. It deletes its cooked and staged files when it finishes. Quit the game and the Unreal editor first.
+
+To play, open that folder in Finder and double-click **Zomb**. It needs neither Terminal nor Unreal. The game opens in the cathedral with the controls on screen. Press Enter to ring the first bell. To quit, press Escape on that screen. During a siege, Escape pauses and resumes. To quit from the pause screen, press Q, then Enter to confirm.
+
+The app is a Development build signed only for the Mac that made it, so macOS may block it on another Mac. Its logs are in `~/Library/Containers/com.YourCompany.Zomb/Data/Library/Logs/Zomb`.
+
 ## Launch on Mac
 
 Use a UE 5.9 installation with engine content, a matching full Xcode installation, the macOS SDK and a working Metal compiler. Check [Epic's Mac requirements](https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine) for the release. Set `UE_ROOT` in your shell to the installation directory containing `Engine`. The script only checks existing tools and runs the selected command.
@@ -13,9 +27,9 @@ Scripts/ue-mac.sh test
 Scripts/ue-mac.sh play
 ```
 
-`play` opens the whole siege. Press Enter to ring the first bell. For testing, add `-ZombWave=4` to begin at any wave from 1 to 5 with fresh supplies and unbroken boards. Each siege logs its seed. Add `-ZombSeed=51` to repeat one. To quit, press Control+C in the terminal you launched from.
+`play` opens the whole siege. Press Enter to ring the first bell. For testing, add `-ZombWave=4` to begin at any wave from 1 to 5 with fresh supplies and unbroken boards. Each siege logs its seed. Add `-ZombSeed=51` to repeat one. To quit, use Escape as above.
 
-`play` renders the scene at 50% scale so it runs smoothly on an Apple M3, about 58 to 60 FPS in the default window against 19 to 22 at full scale. The HUD stays at full resolution. Set `ZOMB_SCALE` to change it, for example `ZOMB_SCALE=100 Scripts/ue-mac.sh play` for full detail. The [measurements](docs/greybox-tests.md#default-window) list the conditions.
+The game renders the scene at 50% scale so it runs smoothly on an Apple M3, about 58 to 60 FPS in the default window against 19 to 22 at full scale. The HUD stays at full resolution. Set `ZOMB_SCALE` to change it, for example `ZOMB_SCALE=100 Scripts/ue-mac.sh play` for full detail. The app also uses 50%, and `profile` uses 100%. The [measurements](docs/greybox-tests.md#default-window) list the conditions.
 
 `build` requests the Development targets `ZombEditor` and `Zomb`. `test` starts the game with NullRHI, checks both entrances, plays the opening breach and a vestry supply run with simulated input, runs all five waves to dawn, checks when T may restart, and exits with an error if any check fails or the run does not finish. For interactive Play in Editor, use `Scripts/ue-mac.sh editor`, then press Play at the default player start. The engine's empty Entry map is expected before play. The game mode builds both floors together at startup using engine primitives, then places the player facing west. No project map, starter pack, audio or external assets are required.
 
@@ -32,6 +46,8 @@ Scripts/ue-mac.sh play
 | Z, X on a marked stair landing | Spend one kit on a wire snare or arc plate |
 | Q | Leave the carried plank at your feet |
 | P | Pause or resume |
+| Escape | Pause or resume. On the start and end screens, quit |
+| Q while paused, then Enter | Quit and lose the siege |
 | T | Start over at once after death or dawn. During a siege, pause with P and press T twice |
 | L, H, K | Toggle diagnostic work lights, change HUD size, request a viewport capture |
 

@@ -7,9 +7,11 @@
 #include "GameFramework/Controller.h"
 #include "GameFramework/PawnMovementComponent.h"
 #include "GameFramework/PlayerStart.h"
+#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMemory.h"
 #include "HAL/PlatformTime.h"
 #include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetSystemLibrary.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -38,6 +40,11 @@ AZombGameMode::AZombGameMode()
 void AZombGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
 {
     Super::InitGame(MapName, Options, ErrorMessage);
+#if !WITH_EDITOR
+    // The app has no launch script, so match the scale of ue-mac.sh play here. -dpcvars still wins.
+    if (auto* Scale = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage")))
+        Scale->Set(50, ECVF_SetBySystemSettingsIni);
+#endif
     bProfile = FParse::Param(FCommandLine::Get(), TEXT("ZombProfile"));
     Cathedral = GetWorld()->SpawnActor<AZombCathedral>();
     if (!Cathedral || !Cathedral->Build())
@@ -158,8 +165,8 @@ void AZombGameMode::BeginWave()
 // T sits beside R, so it does nothing during a siege. Pause first, then press it twice.
 void AZombGameMode::PressReset()
 {
-    if (bStarted && Run.State().Result == Zomb::Outcome::Running && !bConfirmReset)
-        bConfirmReset = UGameplayStatics::IsGamePaused(this);
+    if (bStarted && Run.State().Result == Zomb::Outcome::Running && !ConfirmingReset())
+        Asking = UGameplayStatics::IsGamePaused(this) ? Question::Reset : Question::None;
     else
         RestartDrill();
 }
@@ -167,7 +174,7 @@ void AZombGameMode::PressReset()
 void AZombGameMode::RestartDrill()
 {
     UGameplayStatics::SetGamePaused(this, false);
-    bConfirmReset = false;
+    Asking = Question::None;
     for (auto& Enemy : Walkers)
     {
         if (Enemy)
@@ -210,8 +217,37 @@ void AZombGameMode::PauseDrill()
     if (auto* Player = Defender())
         Player->StopInput();
     Profile.Discontinuity();
-    bConfirmReset = false;
+    Asking = Question::None;
     UGameplayStatics::SetGamePaused(this, !UGameplayStatics::IsGamePaused(this));
+}
+
+// During a siege Escape only pauses and resumes. The start and end screens have nothing to lose.
+void AZombGameMode::PressEscape()
+{
+    if (bStarted && Run.State().Result == Zomb::Outcome::Running)
+        PauseDrill();
+    else
+        QuitGame();
+}
+
+void AZombGameMode::PressQuit()
+{
+    if (bStarted && UGameplayStatics::IsGamePaused(this))
+        Asking = Question::Quit;
+}
+
+// A different key confirms, so a double tap cannot lose a siege.
+void AZombGameMode::PressEnter()
+{
+    if (ConfirmingQuit())
+        QuitGame();
+    else if (!bStarted)
+        StartDrill();
+}
+
+void AZombGameMode::QuitGame()
+{
+    UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
 }
 
 void AZombGameMode::ToggleLights()

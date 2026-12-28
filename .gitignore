@@ -18,6 +18,11 @@
 /Content/Restricted/
 /Plugins/**/Content/Restricted/
 
+# Copies that packaging leaves beside the tracked Info.plist template
+/Build/Mac/*.PackageVersionCounter
+/Build/Mac/FileOpenOrder/
+/Build/Mac/Resources/*.entitlements
+
 # Packaged builds, captures and generated IDE projects
 *.pak
 *.utoc

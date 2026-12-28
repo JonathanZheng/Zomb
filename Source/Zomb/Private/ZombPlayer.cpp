@@ -92,7 +92,7 @@ void AZombPlayer::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindAxis(TEXT("Look"), this, &AZombPlayer::Look);
     Input->BindAction(TEXT("Sprint"), IE_Pressed, this, &AZombPlayer::StartSprint);
     Input->BindAction(TEXT("Sprint"), IE_Released, this, &AZombPlayer::EndSprint);
-    Input->BindAction(TEXT("StartDrill"), IE_Pressed, Mode.Get(), &AZombGameMode::StartDrill);
+    Input->BindAction(TEXT("StartDrill"), IE_Pressed, Mode.Get(), &AZombGameMode::PressEnter).bExecuteWhenPaused = true;
     Input->BindAction(TEXT("Attack"), IE_Pressed, Mode.Get(), &AZombGameMode::Attack);
     Input->BindAction(TEXT("Pistol"), IE_Pressed, Mode.Get(), &AZombGameMode::EquipPistol);
     Input->BindAction(TEXT("Axe"), IE_Pressed, Mode.Get(), &AZombGameMode::EquipAxe);
@@ -107,6 +107,8 @@ void AZombPlayer::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindAction(TEXT("Plate"), IE_Pressed, Mode.Get(), &AZombGameMode::PlacePlate);
     Input->BindAction(TEXT("WorkLights"), IE_Pressed, Mode.Get(), &AZombGameMode::ToggleLights);
     Input->BindAction(TEXT("PauseDrill"), IE_Pressed, Mode.Get(), &AZombGameMode::PauseDrill).bExecuteWhenPaused = true;
+    Input->BindAction(TEXT("Escape"), IE_Pressed, Mode.Get(), &AZombGameMode::PressEscape).bExecuteWhenPaused = true;
+    Input->BindAction(TEXT("QuitSiege"), IE_Pressed, Mode.Get(), &AZombGameMode::PressQuit).bExecuteWhenPaused = true;
     Input->BindAction(TEXT("RestartDrill"), IE_Pressed, Mode.Get(), &AZombGameMode::PressReset).bExecuteWhenPaused = true;
     Input->BindAction(TEXT("HudScale"), IE_Pressed, Mode.Get(), &AZombGameMode::ToggleHud).bExecuteWhenPaused = true;
     Input->BindAction(TEXT("CaptureView"), IE_Pressed, Mode.Get(), &AZombGameMode::CaptureView);

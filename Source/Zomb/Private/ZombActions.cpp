@@ -350,10 +350,21 @@ void AZombGameMode::Release()
 void AZombGameMode::Drop()
 {
     const int32 Id = Run.State().CarriedPlank;
-    if (Active() && Defender() && Run.Drop())
+    const auto* Player = Defender();
+    if (!Active() || !Player || Id < 0)
+        return;
+
+    // Trace past the full gallery drop. If directly over the rail, leave
+    // the plank on the gallery floor just inside it, within pickup reach.
+    FVector Start = Player->Feet() + FVector(0, 0, 5);
+    if (Start.Z > 500 && Start.Y >= 480 && Start.Y < 520)
+        Start.Y = 520;
+    FHitResult Floor;
+    if (GetWorld()->LineTraceSingleByObjectType(Floor, Start, Start - FVector(0, 0, 800),
+        FCollisionObjectQueryParams(ECC_WorldStatic)) && Run.Drop())
     {
         bRepairHeld = false;
-        Cathedral->DropAt(Id, Defender()->Feet());
+        Cathedral->DropAt(Id, Floor.ImpactPoint);
         PlayCue(Zomb::Cue::Wood, Cathedral->PlankLocation(Id), 0.56f, 0.96f);
         Cathedral->Sync(Run.State());
         RecordPose(TEXT("dropped plank"));

@@ -39,7 +39,7 @@ The game renders the scene at 50% scale so it runs smoothly on an Apple M3, abou
 | --- | --- |
 | Enter | Begin the siege |
 | WASD, mouse, left Shift | Walk, look, sprint |
-| Space | Jump from the ground |
+| Space | Jump. Clear the gallery rail to drop into the nave without fall damage. |
 | Hold right click | Aim down pistol or shotgun sights. Look and move more slowly, with tighter shots. |
 | Left click, 1, 2, 3, R | Attack, select pistol, axe or shotgun, reload |
 | E | Take the shotgun, open the nearest cache or take one plank |
@@ -87,6 +87,6 @@ These options from the [game plan](docs/game.md#playtest-gates) are missing. Add
 
 - Repair and sprint must be held. There is no toggle.
 - Keys and mouse buttons cannot be remapped. Mouse sensitivity and vertical inversion have no setting.
-- The field of view is fixed at 90 degrees horizontally.
+- Horizontal field of view is 90 degrees at the hip and 65 degrees while aiming. Aim is hold only.
 - Taking damage only lowers the health number and shows a thin bar at the top right. Nothing indicates its direction.
 - Bell and breach cues have captions. Enemy, weapon and pickup sounds have no captions.

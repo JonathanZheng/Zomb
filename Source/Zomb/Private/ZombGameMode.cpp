@@ -215,7 +215,7 @@ void AZombGameMode::PauseDrill()
     if (!bStarted || Run.State().Result != Zomb::Outcome::Running)
         return;
     if (auto* Player = Defender())
-        Player->StopInput();
+        Player->StopInput(true);
     Profile.Discontinuity();
     Asking = Question::None;
     UGameplayStatics::SetGamePaused(this, !UGameplayStatics::IsGamePaused(this));

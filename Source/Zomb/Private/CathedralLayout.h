@@ -23,6 +23,7 @@ struct Block
     Surface Kind;
     double Yaw = 0, Pitch = 0, Roll = 0; // Unreal degrees.
     bool Solid = true; // Only solid blocks participate in collision.
+    double PlayerFenceTop = 0; // Extend pawn collision above a low obstacle to this world Z.
 };
 
 struct Sign

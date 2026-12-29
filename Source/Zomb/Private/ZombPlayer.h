@@ -26,7 +26,7 @@ public:
     float LookScale() const;
     double SpreadDegrees() const;
     bool Sprinting() const;
-    void StopInput();
+    void StopInput(bool bPause = false);
 
 private:
     void Forward(float Value);
@@ -40,6 +40,7 @@ private:
     void StartAim();
     void EndAim() { bAimHeld = false; }
 
+    bool AimingWeapon() const;
     bool bAimHeld = false;
     float AimAlpha = 0.f;
     bool bSprint = false;

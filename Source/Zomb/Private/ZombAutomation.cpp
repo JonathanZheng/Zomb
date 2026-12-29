@@ -1236,8 +1236,11 @@ public:
             return true;
         auto& Controller = *CastChecked<APlayerController>(Player->GetController());
         auto& Movement = *Player->GetCharacterMovement();
-        if (GetCurrentRunTime() > 35 || Index == UE_ARRAY_COUNT(Routes))
+        if (bAwaitingHit && Mode->Drill().State().Health == 100 && GetCurrentRunTime() < 45)
+            return false;
+        if (GetCurrentRunTime() > 50 || Index == UE_ARRAY_COUNT(Routes))
         {
+            Test.TestTrue(TEXT("Walker reaches landing site and attacks"), Mode->Drill().State().Health < 100);
             Test.TestEqual(TEXT("All jump routes completed"), Index, int32(UE_ARRAY_COUNT(Routes)));
             if (Bench.IsValid())
                 Bench->DestroyComponent();
@@ -1261,6 +1264,15 @@ public:
             }
             if (Route.Limit)
                 Send(Controller, EKeys::LeftShift, IE_Pressed);
+            if (Route.bDrop)
+            {
+                Mode->RestartDrill();
+                Mode->StartSiege({Zomb::Spawn()});
+                Player->SetActorLocation({112, -130, 91});
+                Mode->Use();
+                Test.TestEqual(TEXT("Carrying plank"), Mode->Drill().State().CarriedPlank, 0);
+                bPaused = bDropped = false;
+            }
             Movement.StopMovementImmediately();
             Player->SetActorLocation(Route.Start + FVector(0, 0, 91), false, nullptr, ETeleportType::TeleportPhysics);
             Movement.SetMovementMode(MOVE_Walking);
@@ -1288,26 +1300,56 @@ public:
             Peak = FMath::Max(Peak, Delta.Z);
             bAirborne |= Movement.IsFalling();
         }
-        if (Time < .85)
+        if (Route.bDrop && !bPaused && Player->Feet().Y < 510)
+        {
+            BeforePause = Player->GetVelocity();
+            Mode->PauseDrill();
+            bPaused = true;
+            return false;
+        }
+        if (UGameplayStatics::IsGamePaused(World))
+        {
+            Mode->PauseDrill();
+            Test.TestTrue(TEXT("Pause keeps the arc"), Movement.IsFalling() && Player->GetVelocity().Equals(BeforePause));
+        }
+        if (Route.bDrop && !bDropped && Player->Feet().Z < 300)
+        {
+            Test.TestTrue(TEXT("Release above ground"), Player->Feet().Z > 200);
+            Mode->Drop();
+            Test.TestTrue(TEXT("Plank rests on nave floor"), FMath::IsNearlyEqual(Mode->Scene()->PlankLocation(0).Z, 4., .1));
+            bDropped = true;
+            if (Index == UE_ARRAY_COUNT(Routes) - 1)
+                for (TActorIterator<AZombWalker> It(World); It; ++It)
+                    if (It->Id() == 0)
+                        It->SetActorLocation({1610, 180, 91});
+        }
+        const double Turn = Route.bDrop ? 1.85 : 1.15;
+        if (Time < Turn)
             Player->AddMovementInput(Route.Direction);
-        else if (Time < 1.25)
+        else if (Time < Turn + .5)
             Player->AddMovementInput(-Route.Direction);
         else
         {
             Test.TestTrue(Route.Name, bAirborne && Movement.IsMovingOnGround() && Furthest - Distance > 35);
-            if (Route.bSeat)
-                Test.TestTrue(TEXT("Crossed the seat and stepped back to its edge"),
-                    Peak > 44 && Peak < 50 && Furthest > 240 && Delta.Z < 5);
+            if (Route.bDrop)
+            {
+                Test.TestTrue(Route.Name, bPaused && bDropped && Player->Feet().Z < 5 && Player->Feet().Z > 0
+                    && Mode->Drill().State().Health == 100 && Player->Feet().Y < 410);
+                Mode->Use();
+                Test.TestEqual(TEXT("Recover dropped plank"), Mode->Drill().State().CarriedPlank, 0);
+            }
             else if (Route.Limit)
             {
                 Send(Controller, EKeys::LeftShift, IE_Released, 0);
-                Test.TestTrue(Route.Name, Furthest > Route.Limit - 50 && Furthest <= Route.Limit && Peak >= 28 && Peak < 40);
+                Test.TestTrue(Route.Name, Furthest > Route.Limit - 50 && Furthest <= Route.Limit
+                    && Peak >= 100 && Peak < 118 && Delta.Z < 5);
             }
             else
                 Test.TestTrue(Route.Name, Furthest > 180);
             UE_LOG(LogTemp, Display, TEXT("Jump %s travel %.1f rise %.1f return %.1f"), Route.Name, Furthest, Peak,
                 Furthest - Distance);
             ++Index;
+            bAwaitingHit = Index == UE_ARRAY_COUNT(Routes);
             Time = 0;
             return false;
         }
@@ -1321,24 +1363,32 @@ private:
         const TCHAR* Name;
         FVector Start, Direction;
         double Limit;
-        bool bSeat = false;
+        bool bDrop = false;
     };
-    const FRoute Routes[9] = {
+    const FRoute Routes[15] = {
         {TEXT("West boards"), {215, 0, 0}, {-1, 0, 0}, 167},
         {TEXT("Side gate"), {2185, 0, 0}, {1, 0, 0}, 167},
-        {TEXT("Gallery rail"), {1200, 695, 500}, {0, -1, 0}, 167},
+        {TEXT("North pier base"), {1200, -210, 0}, {0, -1, 0}, 168},
+        {TEXT("South pier base"), {600, 210, 0}, {0, 1, 0}, 168},
+        {TEXT("Choir screen"), {1906, 666, 500}, {0, 1, 0}, 168},
         {TEXT("Aisle parapet"), {820, 285, 0}, {0, 1, 0}, 163},
-        {TEXT("Pew seat"), {1330, -220, 0}, {1, 0, 0}, 0, true},
+        {TEXT("Pew seat"), {1330, -220, 0}, {1, 0, 0}, 0},
         {TEXT("West stair"), {60, 380, 0}, {-1, 0, 0}, 0},
         {TEXT("East stair"), {2340, 380, 0}, {1, 0, 0}, 0},
         {TEXT("Snare"), {-644, 420, 250}, {0, 1, 0}, 0},
-        {TEXT("Plate"), {3044, 420, 250}, {0, 1, 0}, 0}
+        {TEXT("Plate"), {3044, 420, 250}, {0, 1, 0}, 0},
+        {TEXT("From the rail"), {860, 533, 500}, {0, -1, 0}, 0, true},
+        {TEXT("Loft drop"), {300, 696, 500}, {0, -1, 0}, 0, true},
+        {TEXT("Beside pier"), {690, 696, 500}, {0, -1, 0}, 0, true},
+        {TEXT("Choir drop"), {2050, 696, 500}, {0, -1, 0}, 0, true}
     };
     FAutomationTestBase& Test;
     TWeakObjectPtr<UBoxComponent> Bench;
+    FVector BeforePause;
     int32 Index = 0;
     double Time = 0, Peak = 0, Furthest = 0;
     bool bJumped = false, bAirborne = false;
+    bool bPaused = false, bDropped = false, bAwaitingHit = false;
 };
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZombJumpSmoke, "Zomb.Greybox.Jump",
@@ -1395,33 +1445,47 @@ public:
             break;
         case 4:
             Test.TestTrue(TEXT("Plank lowers sights"), State.CarriedPlank >= 0 && Player->AimFraction() == 0);
-            Mode->Drop();
-            Mode->EquipAxe();
+            Tap(Controller, EKeys::SpaceBar);
+            Next = GetCurrentRunTime() + .45;
             break;
         case 5:
+            Test.TestTrue(TEXT("Drop from apex"), Player->Feet().Z > 100);
+            Mode->Drop();
+            Test.TestTrue(TEXT("Plank on floor"), FMath::IsNearlyEqual(Mode->Scene()->PlankLocation(4).Z, 4., .1));
+            Next = GetCurrentRunTime() + .7;
+            Mode->EquipAxe();
+            break;
+        case 6:
             Test.TestEqual(TEXT("Axe ignores aim"), Player->AimFraction(), 0.f);
             Mode->EquipPistol();
             Player->SetActorLocation({300, 0, 91});
+            Controller.SetControlRotation(FRotator::ZeroRotator);
             Send(Controller, EKeys::LeftShift, IE_Pressed);
+            Send(Controller, EKeys::W, IE_Pressed);
             break;
-        case 6:
+        case 7:
             Test.TestTrue(TEXT("Aim overrides sprint and scales look"), Player->GetCharacterMovement()->MaxWalkSpeed == 180
                 && FMath::IsNearlyEqual(Player->LookScale(), .637f, .002f));
             Tap(Controller, EKeys::SpaceBar);
-            Next = GetCurrentRunTime() + .24;
-            break;
-        case 7:
-            Test.TestTrue(TEXT("Jump lowers sights"), Player->GetCharacterMovement()->IsFalling() && Player->AimFraction() == 0);
-            Next = GetCurrentRunTime() + .65;
+            Next = GetCurrentRunTime() + .72;
             break;
         case 8:
+            Test.TestTrue(TEXT("Jump lowers sights"), Player->GetCharacterMovement()->IsFalling() && Player->AimFraction() == 0);
+            Test.TestTrue(TEXT("Held aim keeps walking speed in flight"), !Player->Sprinting()
+                && Player->GetVelocity().Size2D() > 170 && Player->GetVelocity().Size2D() <= 181
+                && Mode->Drill().Stamina() == 100);
+            Send(Controller, EKeys::W, IE_Released, 0);
+            Next = GetCurrentRunTime() + .65;
+            break;
+        case 9:
             Test.TestEqual(TEXT("Aim resumes on landing"), Player->AimFraction(), 1.f);
             Send(Controller, EKeys::RightMouseButton, IE_Released, 0);
             break;
-        case 9:
+        case 10:
             Test.TestTrue(TEXT("Release restores hip view and sprint"), Player->LookScale() > .99f &&
                 Player->SpreadDegrees() > 0 && Player->GetCharacterMovement()->MaxWalkSpeed == 600);
             Send(Controller, EKeys::LeftShift, IE_Released, 0);
+            Player->SetActorLocation({300, 0, 90.15});
             Send(Controller, EKeys::RightMouseButton, IE_Pressed);
             for (TActorIterator<AZombWalker> It(World); It; ++It)
             {
@@ -1432,8 +1496,9 @@ public:
             if (bCapture)
                 Next = GetCurrentRunTime() + 2;
             break;
-        case 10:
-        case 14:
+        case 11:
+        case 15:
+        case 17:
             Test.TestEqual(TEXT("Fully sighted"), Player->AimFraction(), 1.f);
             if (bCapture)
             {
@@ -1441,28 +1506,43 @@ public:
                 Next = GetCurrentRunTime() + 1;
             }
             break;
-        case 11:
+        case 12:
             Test.TestEqual(TEXT("Pistol fires on sight axis"), Player->SpreadDegrees(), 0.);
             Mode->Attack();
             Test.TestEqual(TEXT("Sighted headshot"), State.Walkers[0].LastDamage, 50);
             break;
-        case 12:
+        case 13:
             Mode->Reload();
             break;
-        case 13:
+        case 14:
             Test.TestTrue(TEXT("Reload lowers sights"), State.ReloadUntilUs > State.ElapsedUs && Player->AimFraction() == 0);
             Mode->EquipShotgun();
-            Controller.SetControlRotation((FVector(1050, 0, 103) - Player->AimOrigin()).Rotation());
+            Player->SetActorLocation({962, 0, 90.15});
+            Controller.SetControlRotation((FVector(1050, 0, 155) - Player->AimOrigin()).Rotation());
             Next = GetCurrentRunTime() + 2;
             break;
-        case 15:
+        case 16:
+            Player->SetActorLocation({300, 0, 90.15});
+            Controller.SetControlRotation((FVector(1050, 0, 103) - Player->AimOrigin()).Rotation());
+            Next = GetCurrentRunTime() + 1.5;
+            break;
+        case 18:
             Test.TestTrue(TEXT("Shotgun tightens"), Player->SpreadDegrees() < Zomb::ShotgunSpreadDegrees);
             Mode->Attack();
             Test.TestTrue(TEXT("Shotgun hits sighted chest"), State.Walkers[1].LastDamage >= 25);
+            Player->SetActorLocation({50.1, 0, 90.15});
+            Controller.SetControlRotation(FRotator(-29, 180, 0));
+            Next = GetCurrentRunTime() + 1.25;
+            break;
+        case 19:
+            if (bCapture)
+                Mode->CaptureView();
+            break;
+        case 20:
             Mode->PauseDrill();
             Send(Controller, EKeys::RightMouseButton, IE_Released, 0);
             break;
-        case 16:
+        case 21:
             Test.TestTrue(TEXT("Pause clears zoom"), Player->LookScale() > .99f);
             Mode->PauseDrill();
             break;

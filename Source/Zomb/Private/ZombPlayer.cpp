@@ -19,9 +19,8 @@ AZombPlayer::AZombPlayer()
     GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
     GetCharacterMovement()->MaxWalkSpeed = 360.f;
     GetCharacterMovement()->MaxStepHeight = 40.f;
-    // About 33 cm and half a second airborne at world gravity. Below the
-    // existing step limit, even before allowing for the gallery handrail.
-    GetCharacterMovement()->JumpZVelocity = 255.f;
+    // About 110 cm at world gravity, enough clearance over the 92 cm rail.
+    GetCharacterMovement()->JumpZVelocity = 465.f;
     GetCharacterMovement()->AirControl = .35f;
     bUseControllerRotationYaw = true;
     Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Eyes"));
@@ -71,6 +70,8 @@ void AZombPlayer::BeginPlay()
 
     auto& Scene = *Mode->Scene();
     Scene.AddShotgun(Shotgun);
+    for (const auto& Piece : Shotgun->GetAttachChildren())
+        CastChecked<UStaticMeshComponent>(Piece)->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);
     Plank = Scene.Part(Camera, {34, -23, -20}, {67, 8, 10}, {237, 168, 78});
     Plank->SetRelativeRotation(FRotator(5, 8, 0));
     Plank->SetVisibility(false);
@@ -176,12 +177,16 @@ FVector AZombPlayer::Feet() const
 
 FVector AZombPlayer::PursuitFeet() const
 {
-    // A short jump still leaves the torso in reach. Keep the actual floor
-    // level on stairs and never project through a gallery to the nave.
+    // Pursue the floor under a jump. A gallery drop only comes into
+    // striking range near the bottom, never through the gallery slab.
     const FVector Here = Feet();
+    // A player balancing on the rail is still reachable from the gallery.
+    // Route to the nearest capsule centre on that side of the lip.
+    if (Here.X > 0 && Here.X < 2400 && Here.Z >= 500 && Here.Z <= 620 && Here.Y >= 446 && Here.Y < 532)
+        return {Here.X, 532, 500};
     FHitResult Floor;
     if (GetCharacterMovement()->IsFalling() && GetWorld()->LineTraceSingleByObjectType(
-        Floor, Here, Here - FVector(0, 0, 45), FCollisionObjectQueryParams(ECC_WorldStatic)))
+        Floor, Here, Here - FVector(0, 0, 120), FCollisionObjectQueryParams(ECC_WorldStatic)))
         return Floor.ImpactPoint;
     return Here;
 }
@@ -197,12 +202,21 @@ FVector AZombPlayer::Muzzle() const
         FMath::Lerp(FVector(42, 13, -12), FVector(42, 0, -2), AimAlpha));
 }
 
-bool AZombPlayer::Sprinting() const
+bool AZombPlayer::AimingWeapon() const
 {
-    return AimAlpha == 0 && bSprint && Mode && Mode->CanSprint() && GetVelocity().SizeSquared2D() > 1;
+    if (!bAimHeld || !Mode || !Mode->Active())
+        return false;
+    const auto& State = Mode->Drill().State();
+    return State.Equipped != Zomb::Weapon::Axe && State.CarriedPlank < 0 && State.ReloadUntilUs <= State.ElapsedUs;
 }
 
-void AZombPlayer::StopInput()
+bool AZombPlayer::Sprinting() const
+{
+    return bSprint && Mode && Mode->CanSprint() && !AimingWeapon() && AimAlpha == 0
+        && GetVelocity().SizeSquared2D() > 1;
+}
+
+void AZombPlayer::StopInput(bool bPause)
 {
     bSprint = false;
     EndAim();
@@ -210,7 +224,8 @@ void AZombPlayer::StopInput()
     AimAlpha = 0;
     Camera->SetFieldOfView(90.f);
     ConsumeMovementInputVector();
-    GetCharacterMovement()->StopMovementImmediately();
+    if (!bPause || !GetCharacterMovement()->IsFalling())
+        GetCharacterMovement()->StopMovementImmediately();
 }
 
 void AZombPlayer::Tick(float DeltaSeconds)
@@ -224,11 +239,16 @@ void AZombPlayer::Tick(float DeltaSeconds)
     if (Run.Stamina() <= 0)
         bSprint = false;
     const bool bReload = State.ReloadUntilUs > State.ElapsedUs;
-    const bool bAim = bAimHeld && Mode->Active() && State.Equipped != Zomb::Weapon::Axe
-        && State.CarriedPlank < 0 && !bReload && GetCharacterMovement()->IsMovingOnGround();
+    // Lower the sights in flight without granting sprint or extra air speed.
+    const bool bSlow = AimingWeapon();
+    const bool bAim = bSlow && GetCharacterMovement()->IsMovingOnGround();
     AimAlpha = FMath::FInterpConstantTo(AimAlpha, bAim ? 1.f : 0.f, DeltaSeconds, 6.f);
     Camera->SetFieldOfView(FMath::Lerp(90.f, 65.f, AimAlpha));
-    GetCharacterMovement()->MaxWalkSpeed = AimAlpha > 0 ? FMath::Lerp(360.f, 180.f, AimAlpha)
+    // Keep the 92 cm sight line inside the 34 cm capsule, even flush
+    // against a board. First person scale preserves its angular size.
+    Camera->SetFirstPersonScale(State.Equipped == Zomb::Weapon::Shotgun ? .36f : .54f);
+    GetCharacterMovement()->MaxWalkSpeed = bSlow ? 180.f
+        : AimAlpha > 0 ? FMath::Lerp(360.f, 180.f, AimAlpha)
         : bSprint && Mode->CanSprint() ? 600.f : 360.f;
 
     // A plank fills both hands, so the two-handed weapons go away.

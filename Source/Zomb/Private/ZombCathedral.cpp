@@ -191,6 +191,23 @@ bool AZombCathedral::Build()
             else
                 Tint(Batch, SurfaceTint(Item.Kind));
         }
+        // Keep the shot gaps above the aisle wall and choir sill. Only the
+        // defender needs the extra height, including at the pier shoulders.
+        if (Item.PlayerFenceTop > 0)
+        {
+            const double Top = Item.Center.Z + Item.Size.Z / 2;
+            const double Height = Item.PlayerFenceTop - Top;
+            auto* Fence = NewObject<UBoxComponent>(this);
+            Fence->SetupAttachment(GetRootComponent());
+            Fence->SetRelativeLocation({Item.Center.X, Item.Center.Y, Top + Height / 2});
+            Fence->SetBoxExtent({Item.Size.X / 2, Item.Size.Y / 2, Height / 2});
+            Fence->SetCollisionObjectType(ECC_WorldDynamic);
+            Fence->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+            Fence->SetCollisionResponseToAllChannels(ECR_Ignore);
+            Fence->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+            Fence->SetGenerateOverlapEvents(false);
+            Fence->RegisterComponent();
+        }
         Batch->AddInstance(FTransform(FRotator(Item.Pitch, Item.Yaw, Item.Roll),
             World(Item.Center), World(Item.Size) / 100.0), false);
     }

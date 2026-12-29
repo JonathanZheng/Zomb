@@ -197,6 +197,9 @@ struct CathedralBuilder
         Sconce({X, 571, 190}, Inward, LampKind::Work);
         Detail(Surface::Iron, {X + Inward * 4, Y, 150}, {8, 158, 94});
         const double Face = X + Inward * 12;
+        // Each cache has a hooded lamp for outages.
+        Detail(Surface::Iron, {X + Inward * 32, Y, 304}, {64, 70, 8});
+        Detail(Surface::Lantern, {X + Inward * 44, Y, 296}, {24, 44, 8});
         if (West)
         {
             // The cathedral actor hangs the shotgun here, since it can be taken.
@@ -207,8 +210,6 @@ struct CathedralBuilder
             Detail(Surface::Trim, {Face, Y, 150}, {8, 108, 78});
             Detail(Surface::Iron, {Face + Inward * 6, Y, 150}, {6, 22, 62});
             // The cathedral actor moves the breaker handle with the power.
-            Detail(Surface::Iron, {X + Inward * 32, Y, 304}, {64, 70, 8});
-            Detail(Surface::Lantern, {X + Inward * 44, Y, 296}, {24, 44, 8});
         }
     }
 

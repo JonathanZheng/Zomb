@@ -98,6 +98,7 @@ void AZombGameMode::FireShotgun()
     }
     if (!Run.FireShotgun(Struck))
         return;
+    LastShotgunShotUs = State.ElapsedUs;
     // The pistol report, pitched down until there is a shotgun recording.
     PlayCue(Zomb::Cue::Shot, Player->Muzzle(), 1.f, 0.68f);
     for (const auto& Enemy : Walkers)

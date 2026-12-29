@@ -203,6 +203,8 @@ struct CathedralBuilder
         if (West)
         {
             // The cathedral actor hangs the shotgun here, since it can be taken.
+            // The pale board makes its dark outline readable from down the aisle.
+            Detail(Surface::Trim, {X + Inward * 8, Y, 162}, {2, 134, 52});
             Plaque({X + Inward * 8, Y, 112}, Inward, 158, 18, Surface::Supply, "SHOTGUN");
         }
         else

@@ -66,11 +66,12 @@ public:
     UStaticMeshComponent* Part(USceneComponent* Parent, FVector Center, FVector Size,
         FColor Color, bool bHitTest = false);
     void Tint(UStaticMeshComponent* Mesh, FColor Color);
-    void AddShotgun(USceneComponent* Parent); // Placeholder, 104 cm long and pointing along +X.
 
 private:
     UPROPERTY()
     TArray<TObjectPtr<UStaticMesh>> Ashlar;
+    UPROPERTY()
+    TArray<TObjectPtr<UStaticMesh>> ShotgunParts; // 100 cm long together, pointing along +X.
 
     void BuildLanding(FVector Centre);
     UPROPERTY()

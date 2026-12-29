@@ -28,10 +28,7 @@ def load(path):
             generate_lightmap_u_vs=False, normal_import_method=u.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS)
         task.options = options
     tools.import_asset_tasks([task])
-    obj = task.get_objects()[0]
-    # The import path would publish a local folder name.
-    obj.get_editor_property("asset_import_data").scripted_add_filename("", 0, "")
-    return obj
+    return task.get_objects()[0]
 
 
 KINDS = [

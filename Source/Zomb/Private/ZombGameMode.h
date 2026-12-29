@@ -40,6 +40,7 @@ public:
     double SwingSeconds() const;
     bool AxeHit() const { return bAxeHit; }
     int64 PistolShotUs() const { return LastPistolShotUs; }
+    int64 ShotgunShotUs() const { return LastShotgunShotUs; }
     FString Prompt() const;
     static FString Objective(const Zomb::Encounter& Run); // The line at the bottom of the HUD.
     bool ConfirmingReset() const { return Asking == Question::Reset; }
@@ -128,6 +129,7 @@ private:
     Zomb::DrillClock Clock;
     bool bAxeHit = false;
     int64 LastPistolShotUs = -Zomb::Encounter::PistolCooldownUs;
+    int64 LastShotgunShotUs = -2 * Zomb::Encounter::PumpCooldownUs; // Long enough ago for the hull to have landed.
     int64 SwingStartUs = -1;
     int64 LastDryFireUs = -1;
     int64 LastBellUs = -1;

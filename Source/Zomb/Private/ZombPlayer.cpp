@@ -34,22 +34,23 @@ AZombPlayer::AZombPlayer()
     Pistol->SetupAttachment(Camera);
     Camera->SetEnableFirstPersonScale(true);
     Camera->SetFirstPersonScale(.54f);
-    auto AddPart = [this](const TCHAR* Name)
+    auto AddPart = [this](USceneComponent* Parent, const TCHAR* Weapon, const TCHAR* Name)
     {
-        auto* Piece = CreateDefaultSubobject<UStaticMeshComponent>(Name);
-        Piece->SetupAttachment(Pistol);
+        const FString Label = FString(Weapon) + Name;
+        auto* Piece = CreateDefaultSubobject<UStaticMeshComponent>(*Label);
+        Piece->SetupAttachment(Parent);
         Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Piece->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);
-        const FString Path = FString::Printf(TEXT("/Game/Pistol/SM_Pistol%s.SM_Pistol%s"), Name, Name);
+        const FString Path = FString::Printf(TEXT("/Game/%s/SM_%s.SM_%s"), Weapon, *Label, *Label);
         ConstructorHelpers::FObjectFinder<UStaticMesh> Mesh(*Path);
         Piece->SetStaticMesh(Mesh.Object);
         return Piece;
     };
-    AddPart(TEXT("Frame"));
-    Slide = AddPart(TEXT("Slide"));
-    Magazine = AddPart(TEXT("Magazine"));
-    Hammer = AddPart(TEXT("Hammer"));
-    Trigger = AddPart(TEXT("Trigger"));
+    AddPart(Pistol, TEXT("Pistol"), TEXT("Frame"));
+    Slide = AddPart(Pistol, TEXT("Pistol"), TEXT("Slide"));
+    Magazine = AddPart(Pistol, TEXT("Pistol"), TEXT("Magazine"));
+    Hammer = AddPart(Pistol, TEXT("Pistol"), TEXT("Hammer"));
+    Trigger = AddPart(Pistol, TEXT("Pistol"), TEXT("Trigger"));
     Axe = CreateDefaultSubobject<USceneComponent>(TEXT("Axe"));
     Axe->SetupAttachment(Camera);
     auto* Tool = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WoodenAxe"));
@@ -59,6 +60,12 @@ AZombPlayer::AZombPlayer()
     Tool->SetStaticMesh(Mesh.Object);
     Shotgun = CreateDefaultSubobject<USceneComponent>(TEXT("Shotgun"));
     Shotgun->SetupAttachment(Camera);
+    AddPart(Shotgun, TEXT("Shotgun"), TEXT("Body"));
+    Pump = AddPart(Shotgun, TEXT("Shotgun"), TEXT("Pump"));
+    Carrier = AddPart(Shotgun, TEXT("Shotgun"), TEXT("Carrier"));
+    ShotgunTrigger = AddPart(Shotgun, TEXT("Shotgun"), TEXT("Trigger"));
+    Shell = AddPart(Shotgun, TEXT("Shotgun"), TEXT("Shell"));
+    Hull = AddPart(Shotgun, TEXT("Shotgun"), TEXT("Hull"));
 }
 
 void AZombPlayer::BeginPlay()
@@ -69,9 +76,6 @@ void AZombPlayer::BeginPlay()
         return;
 
     auto& Scene = *Mode->Scene();
-    Scene.AddShotgun(Shotgun);
-    for (const auto& Piece : Shotgun->GetAttachChildren())
-        CastChecked<UStaticMeshComponent>(Piece)->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);
     Plank = Scene.Part(Camera, {34, -23, -20}, {67, 8, 10}, {237, 168, 78});
     Plank->SetRelativeRotation(FRotator(5, 8, 0));
     Plank->SetVisibility(false);
@@ -258,7 +262,12 @@ void AZombPlayer::Tick(float DeltaSeconds)
     Shotgun->SetVisibility(State.Equipped == Zomb::Weapon::Shotgun && bHandsFree, true);
     Plank->SetVisibility(State.CarriedPlank >= 0);
 
-    const float Kick = FMath::Clamp(static_cast<float>(State.NextAttackUs - State.ElapsedUs) / 250000.f, 0.f, 1.f);
+    // Rotate about the source pins. The exported meshes share one origin per weapon.
+    auto Pivot = [](UStaticMeshComponent* Part, FVector Pin, double Angle)
+    {
+        const FRotator Rotation(Angle, 0, 0);
+        Part->SetRelativeLocationAndRotation(Pin - Rotation.RotateVector(Pin), Rotation);
+    };
     if (Pistol->IsVisible())
     {
         const double Reload = bReload ? 1. - double(State.ReloadUntilUs - State.ElapsedUs)
@@ -279,19 +288,48 @@ void AZombPlayer::Tick(float DeltaSeconds)
                 -42 * Tilt - 2 * Recoil));
         Slide->SetRelativeLocation({-3.6 * Travel, 0, 0});
         Magazine->SetRelativeLocation({-4 * Drop, 0, -18 * Drop});
-        // Rotate about the source pins. The exported meshes share the frame origin.
-        auto Pivot = [](UStaticMeshComponent* Part, FVector Pin, double Angle)
-        {
-            const FRotator Rotation(Angle, 0, 0);
-            Part->SetRelativeLocationAndRotation(Pin - Rotation.RotateVector(Pin), Rotation);
-        };
         Pivot(Hammer, {-2.9, 0, 4.94}, -32 * (1. - FMath::SmoothStep(0., .044, Shot)));
         Pivot(Trigger, {5.12, 0, 3.58}, -9 * (1. - FMath::SmoothStep(.05, .17, Shot)));
     }
-    const FVector Stock = FMath::Lerp(FVector(28, 14, -16), FVector(42, 0, -5.5), AimAlpha);
-    Shotgun->SetRelativeLocationAndRotation(Stock + FVector(-Kick * 6, 0, 0)
-        + (bReload ? FVector(-6, 0, -6) : FVector::ZeroVector),
-        FRotator(bReload ? 24.f : Kick * 9.f, -4 * (1 - AimAlpha), bReload ? -35.f : 0.f));
+    if (Shotgun->IsVisible())
+    {
+        const double Shot = (State.ElapsedUs - Mode->ShotgunShotUs()) / 1000000.;
+        // Stay tipped over between shells. A shot brings the muzzle back down at once.
+        LoadAlpha = FMath::FInterpConstantTo(LoadAlpha, bReload ? 1.f : 0.f, DeltaSeconds, Shot < .1 ? 14.f : 5.f);
+        const double Tilt = FMath::SmoothStep(0., 1., double(LoadAlpha));
+        const double Insert = bReload ? 1. - double(State.ReloadUntilUs - State.ElapsedUs)
+            / Zomb::Encounter::ShellDurationUs : 0.;
+        const double Recoil = FMath::SmoothStep(0., .045, Shot) - FMath::SmoothStep(.045, .30, Shot);
+        // The pump is home again at 0.66 s, before the next shot is allowed at 0.9 s.
+        const double Back = FMath::SmoothStep(.28, .42, Shot) - FMath::SmoothStep(.50, .66, Shot);
+        const double Work = (FMath::SmoothStep(.24, .40, Shot) - FMath::SmoothStep(.52, .80, Shot))
+            * (1. - .6 * AimAlpha);
+        // Bead top at (50, 5.5) in the gun XZ plane. The eye sits slightly over the
+        // receiver, so the rib shows as a strip that leads up to the bead.
+        const FVector Stock = FMath::Lerp(FVector(28, 14, -16), FVector(42, 0, -5.9), AimAlpha);
+        Shotgun->SetRelativeLocationAndRotation(
+            Stock + FVector(-5 * Recoil, 0, 0) + Tilt * FVector(16, -10, 10) + Work * FVector(-1, -1, 1),
+            FRotator(FMath::Lerp(1., .46, AimAlpha) + 7 * Recoil + 30 * Tilt + 3 * Work,
+                -4 * (1 - AimAlpha) + 20 * Tilt + 2 * Work, 105 * Tilt + 8 * Work));
+        Pump->SetRelativeLocation({-7.05 * Back, 0, 0}); // The bolt rides on the same bars.
+        const double Rise = FMath::SmoothStep(.30, .62, Insert);
+        const double Push = FMath::SmoothStep(.66, .86, Insert);
+        const double Lift = FMath::Max(FMath::SmoothStep(.44, .54, Shot) - FMath::SmoothStep(.62, .72, Shot),
+            FMath::SmoothStep(.55, .70, Insert) - FMath::SmoothStep(.90, 1., Insert));
+        Pivot(Carrier, {-12.19, 0, 1.28}, 17 * Lift);
+        Pivot(ShotgunTrigger, {-16.12, 0, .09}, -12 * (1. - FMath::SmoothStep(.05, .17, Shot)));
+        // Up to the loading port, then forward into the tube.
+        Shell->SetHiddenInGame(Insert < .3 || Insert > .9);
+        Shell->SetRelativeLocationAndRotation(FMath::Lerp(FVector(-15, 0, -11), FVector(-10.5, 0, -.6), Rise)
+            + Push * FVector(10, 0, 1.9), FRotator(14 * (1. - Push), 0, 0));
+        // The spent hull leaves by the port on the right and drops out of view.
+        const double Air = Shot - .40;
+        Hull->SetHiddenInGame(Air < 0 || Air > .6);
+        Hull->SetRelativeLocationAndRotation(FVector(-9 - 30 * Air, 190 * Air, 3.9 + 110 * Air - 490 * Air * Air),
+            FRotator(-500 * Air, -700 * Air, 0));
+    }
+    else
+        LoadAlpha = 0;
     if (Axe->IsVisible())
     {
         // The cutting edge reaches the centre of the sweep at 175 ms. A hit

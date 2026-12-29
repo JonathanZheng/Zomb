@@ -22,11 +22,12 @@ What remains is generic: the gauge on the shell, `12 GA. 2 3/4"` on the hull and
 Download both GLB files from the links above and check their hashes. Keep them and the generated files out of Git. Use Python with NumPy and OpenCV, Blender 5.3 and the Unreal 5.9 editor executable. Run from the repository root and import into an empty `/Game/Shotgun`.
 
 ```sh
+stage="$PWD/Saved/Shotgun" && mkdir -p "$stage"
 python3 -I Art/Shotgun/maps.py "$gun" "$shells" "$stage"
 blender --background --factory-startup --disable-autoexec --python-exit-code 1 -P Art/Shotgun/export.py -- "$gun" "$shells" "$stage"
-ZOMB_STAGE="$stage" "$editor" "$PWD/Zomb.uproject" -unattended -nosound -nullrhi -EnablePlugins=PythonScriptPlugin,EditorScriptingUtilities \
+ZOMB_STAGE="$stage" "$editor" "$PWD/Zomb.uproject" -unattended -nosound -AllowCommandletRendering -EnablePlugins=PythonScriptPlugin,EditorScriptingUtilities \
   -run=pythonscript -script="$PWD/Art/Shotgun/import_shotgun.py" \
   "-ini:Engine:[ConsoleVariables]:Interchange.FeatureFlags.Import.FBX=0,[ConsoleVariables]:Interchange.FeatureFlags.Import.PNG=0"
 ```
 
-`$stage` must be an absolute path. The gun points along +X. The pivot is near the middle of its length, 5.5 cm below the top of the front bead.
+Unreal records where each file came from, so stage them inside the project, where `Saved` is ignored by Git. The gun points along +X. The pivot is near the middle of its length, 5.5 cm below the top of the front bead.

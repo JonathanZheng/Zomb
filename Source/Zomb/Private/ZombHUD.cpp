@@ -120,7 +120,7 @@ void AZombHUD::DrawHUD()
     if (Mode->Preparing() || bPaused || bEnded)
     {
         const bool bSuccess = State.Result == Zomb::Outcome::Dawn;
-        const float Top = bEnded ? CY - 90 : Height - 264;
+        const float Top = bEnded ? CY - 90 : Height - 312;
         Box(CX - 356, Top, 712, bEnded ? 180 : 234, Dark);
         Box(CX - 356, Top, 5, bEnded ? 180 : 234, bEnded ? (bSuccess ? Green : Red) : Amber);
         if (bEnded)
@@ -154,6 +154,14 @@ void AZombHUD::DrawHUD()
                 bPaused ? TEXT("ESC    /    Resume            Q    /    Quit") :
                 TEXT("ENTER    /    Begin the siege            ESC    /    Quit"),
                 CX - 320, Top + 192, 640, 24, Amber);
+            // The licence asks for these wherever the models are used.
+            Box(CX - 356, Height - 72, 712, 60, Dark);
+            Label(TEXT("Shotgun: \"Remington 870 Wingmaster (1978) DeLuxe\" by deadcomrade, sketchfab.com/models/2ed20e236b9742dab476216f6d98b6a3"),
+                CX - 344, Height - 67, 688, 15, Muted);
+            Label(TEXT("Shells: \"Ithaca Model 37 Riot Shotgun\" by 8sianDude, sketchfab.com/models/8caca0af16a74184bb63758f7b58c22a"),
+                CX - 344, Height - 49, 688, 15, Muted);
+            Label(TEXT("Both CC BY 4.0, creativecommons.org/licenses/by/4.0. Maker's marks removed, parts split, maps and meshes reduced."),
+                CX - 344, Height - 31, 688, 15, Muted);
         }
         return;
     }

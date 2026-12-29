@@ -1561,6 +1561,7 @@ public:
             break;
         case 2:
             Test.TestTrue(TEXT("Aim shotgun"), State.HasShotgun && Player->AimFraction() == 1);
+            Test.TestTrue(TEXT("Shotgun bead sits on the shot axis"), BeadInView(*Player).IsNearlyZero(.05));
             Mode->Use();
             break;
         case 3:
@@ -1658,6 +1659,8 @@ public:
             Next = GetCurrentRunTime() + 1.25;
             break;
         case 19:
+            Test.TestTrue(TEXT("Shotgun settles back on the shot axis with the pump home"),
+                BeadInView(*Player).IsNearlyZero(.05) && Piece(*Player, TEXT("ShotgunPump")).IsNearlyZero());
             if (bCapture)
                 Mode->CaptureView();
             break;
@@ -1679,6 +1682,19 @@ public:
     }
 
 private:
+    static FVector Piece(AZombPlayer& Player, const TCHAR* Name)
+    {
+        return CastChecked<USceneComponent>(Player.GetDefaultSubobjectByName(Name))->GetRelativeLocation();
+    }
+
+    // How far right and up of the view axis the top of the front bead is, in centimetres.
+    static FVector2D BeadInView(AZombPlayer& Player)
+    {
+        const auto* Gun = CastChecked<USceneComponent>(Player.GetDefaultSubobjectByName(TEXT("Shotgun")));
+        const FVector Bead = Gun->GetRelativeTransform().TransformPosition({50, 0, 5.5});
+        return {Bead.Y, Bead.Z};
+    }
+
     FAutomationTestBase& Test;
     int32 Step = 0;
     double Next = 0;

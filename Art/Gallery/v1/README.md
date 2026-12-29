@@ -12,6 +12,10 @@ Carry the curb heads at X 50 then every 100. Join the two halves at each interna
 
 The three-quarter master shortens the open gap, pushes posts towards the ends and catches a bright reflection. Follow the sheet for pitch, stone lengths and post section. Keep the highlights out of base colour. The close view exaggerates post width and loose grit. No drop, firing or structural test.
 
+Panel 03 fixes course widths only. Treat the west joints as a sample. Vary flag lengths independently across the 24 m run, mostly 65 to 137, keeping heads at least 15 from those in adjoining rows. Combine short end cuts with the next bay. Avoid a continuous seam at any bay boundary.
+
+Face the nave edge at Y 480 with one course of 40 high by 18 deep limestone between Z 460 and 500, flush with the curb. Panel 01 sets the west heads. Continue with varied 80 to 125 lengths, staggering them at least 15 from curb heads. Use recessed lime joints 4 to 6 mm wide, a 3 mm eased lower arris and a soft soot veil beneath the lip. The flag, bed and backing section begins at Y 498. The pale line in panel 06 separates the iron cap from the post.
+
 ## Source and rights
 
 Original project drawings rendered with librsvg. OpenAI ImageGen generated the master from text and each companion from that master alone. Project work for public redistribution, modification and game use. No outside assets, fees or third-party asset licenses. Independent review and engine checks remain open.

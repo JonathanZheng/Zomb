@@ -12,6 +12,10 @@ Set the lower run at Y 260 to 500, the return at 540 to 780. End the divider at 
 
 The proposed round grip follows the outer route stripe around all three walls. Sink the bracket and its two studs into the chase. Turn ends into stone. Carry the 10 high accent band behind the grip. Use five supports per slope with end offsets of 18 and four spaces of 117 in plan. Rub the grip crown, leave scale underneath and hollow the middle 90 of each step by at most 5 mm. Vary wear by tread. Ignore extra steps, bracket spacing, the narrow photo stripes and the blind wall at the foot in the descending view. Keep the portal open and the rail continuous at the turn.
 
+Read section 05 from right to left on ascent. From the turn to the gallery the floor climbs from Z 250 to 500 and the grip from 340 to 590. The plan traces the grip inside the outer walls. Cut its chase 24 high and 11 deep, with 8 above the axis and 16 below. Use the [floor limestone](../../Floor/v1/) for tread colour and grain. Discard the regular dark speckle and repeated notch in the photos.
+
+Keep both 210 × 26 signs on the far wall at Z 435, centred at Y 380 and 660. Facing B, the lower sign points right to CHOIR and the upper left to NAVE. Facing A, point left to LOFT and right to NAVE. Centre the emergency lantern between them at Y 520, Z 376. Keep the original battery light and glow. Signs and fixture are omitted from the cuts. Outage legibility remains untested.
+
 ## Source and rights
 
 Original project drawings rendered with librsvg. OpenAI ImageGen generated the master from text and each companion from that master alone. Project work for public redistribution, modification and game use. No outside assets, fees or third-party asset licenses. Independent review and engine checks remain open.

@@ -51,3 +51,6 @@ docs/pistol/*.mp4 filter=lfs diff=lfs merge=lfs -text
 
 # Shotgun movement evidence
 docs/shotgun/*.mp4 filter=lfs diff=lfs merge=lfs -text
+
+# Hand movement evidence
+docs/hands/*.mp4 filter=lfs diff=lfs merge=lfs -text

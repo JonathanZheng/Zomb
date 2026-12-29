@@ -33,7 +33,7 @@ def solve(sdf,H0,pose0,contact,free=(),fix={},wrist=True,iters=40,pull=None,wH=(
     def place(x):
         R=Rot.from_rotvec(x[:3]).as_matrix()@H0[0]; t=H0[1]+x[3:6]; D=rig.fk(unpack(x[6:])); return R,t,D
     def res(x):
-        R,t,D=place(x); v=rig.skin(Vi,Wi,D)@R.T+t; d=sdf(v); o=[]
+        R,t,D=place(x); v=rig.skin(Vi,Wi,D)@R.T+t; d=sdf(v,idx) if hasattr(sdf,'tag') else sdf(v); o=[]
         o.append(np.minimum(d[parts[0]]+.04,0)*1.2)                                     # do not sink in
         for (s,(dep,w)),p in zip(contact.items(),parts[1:]):
             q=np.sort(np.clip(d[p]-dep,-.5,4.)); n=max(len(q)//3,1); o.append(np.r_[q[:n]].mean(keepdims=True)*w*3)      # its nearest third touches
@@ -59,7 +59,7 @@ def solve(sdf,H0,pose0,contact,free=(),fix={},wrist=True,iters=40,pull=None,wH=(
         for i in range(len(x)): y=x.copy(); y[i]+=h[i]; J[:,i]=(res(y)-r)/h[i]
         return J
     s=least_squares(res,x,jac=jac,method='trf',x_scale=np.r_[np.full(3,.1),np.full(3,.5),np.full(21,12.)],max_nfev=iters)
-    R,t,D=place(s.x); v=rig.skin(V,W,D)@R.T+t; d=sdf(v)
+    R,t,D=place(s.x); v=rig.skin(V,W,D)@R.T+t; d=sdf(v,np.arange(len(V))) if hasattr(sdf,'tag') else sdf(v)
     if verbose: print('cost %.2f->%.2f'%(.5*(res(x)**2).sum(),s.cost),'deepest %.2f'%d[V[:,0]>-3].min(),{k:round(float(np.sort(d[C[k]])[:max(len(C[k])//3,1)].mean()),2) for k in C}); print({k:np.round(p).astype(int).tolist() for k,p in unpack(s.x[6:]).items()})
     return dict(R=R,t=t,pose=unpack(s.x[6:]))
 def axes(x,z):

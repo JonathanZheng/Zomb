@@ -120,7 +120,7 @@ void AZombHUD::DrawHUD()
     if (Mode->Preparing() || bPaused || bEnded)
     {
         const bool bSuccess = State.Result == Zomb::Outcome::Dawn;
-        const float Top = bEnded ? CY - 90 : Height - 312;
+        const float Top = bEnded ? CY - 90 : Height - 330;
         Box(CX - 356, Top, 712, bEnded ? 180 : 234, Dark);
         Box(CX - 356, Top, 5, bEnded ? 180 : 234, bEnded ? (bSuccess ? Green : Red) : Amber);
         if (bEnded)
@@ -155,12 +155,14 @@ void AZombHUD::DrawHUD()
                 TEXT("ENTER    /    Begin the siege            ESC    /    Quit"),
                 CX - 320, Top + 192, 640, 24, Amber);
             // The licence asks for these wherever the models are used.
-            Box(CX - 356, Height - 72, 712, 60, Dark);
+            Box(CX - 356, Height - 90, 712, 78, Dark);
             Label(TEXT("Shotgun: \"Remington 870 Wingmaster (1978) DeLuxe\" by deadcomrade, sketchfab.com/models/2ed20e236b9742dab476216f6d98b6a3"),
-                CX - 344, Height - 67, 688, 15, Muted);
+                CX - 344, Height - 85, 688, 15, Muted);
             Label(TEXT("Shells: \"Ithaca Model 37 Riot Shotgun\" by 8sianDude, sketchfab.com/models/8caca0af16a74184bb63758f7b58c22a"),
+                CX - 344, Height - 67, 688, 15, Muted);
+            Label(TEXT("Hands: \"Arm\" by Just8, sketchfab.com/models/76c7f128c3fd427ca939c3050ae95e26. Rigged, mirrored, marked and given sleeves."),
                 CX - 344, Height - 49, 688, 15, Muted);
-            Label(TEXT("Both CC BY 4.0, creativecommons.org/licenses/by/4.0. Maker's marks removed, steel darkened, parts split, maps and meshes reduced."),
+            Label(TEXT("All CC BY 4.0, creativecommons.org/licenses/by/4.0. Gun: maker's marks removed, steel darkened, parts split. Maps and meshes reduced."),
                 CX - 344, Height - 31, 688, 15, Muted);
         }
         return;

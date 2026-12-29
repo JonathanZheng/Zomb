@@ -4,8 +4,8 @@ def rot(p,y,r):   # UE FRotator to matrix, columns are the axes
     p,y,r=np.radians([p,y,r]); sp,cp,sy,cy,sr,cr=np.sin(p),np.cos(p),np.sin(y),np.cos(y),np.sin(r),np.cos(r)
     return np.array([[cp*cy,cp*sy,sp],[sr*sp*cy-cr*sy,sr*sp*sy+cr*cy,-sr*cp],[-(cr*sp*cy+sr*sy),cy*sr-cr*sp*sy,cr*cp]]).T
 def sleeve(s='R'):
-    P=np.load(f'src/sleeve{s}.npz')['P']; b,a,_=P.shape; i=np.arange(a); q=np.vstack([np.c_[j*a+i,j*a+(i+1)%a,(j+1)*a+(i+1)%a,(j+1)*a+i] for j in range(b-1)]); return P.reshape(-1,3),rast.tri(q)
-SL={s:sleeve(s) for s in 'RL'}
+    z=np.load(f"src/arm{'Right' if s=='R' else 'Left'}.npz"); return z['SV'],rast.tri(z['SQ']),z['SU'][:,None]
+SL={s:sleeve(s) for s in 'RL'}; SHOULDER=np.array([-4,19,-24.])
 def swing(a,b):
     a,b=rig.u(a),rig.u(b); v=np.cross(a,b); c=a@b; K=np.array([[0,-v[2],v[1]],[v[2],0,-v[0]],[-v[1],v[0],0]]); return np.eye(3)+K+K@K/(1+c)
 def hand(g,elbow=None,mirror=False,M=(np.eye(3),np.zeros(3)),arm=True):
@@ -15,7 +15,9 @@ def hand(g,elbow=None,mirror=False,M=(np.eye(3),np.zeros(3)),arm=True):
     if elbow is not None:
         e=S@(M[0].T@(np.array(elbow,float)-M[1])); e=R.T@(e-t); Rf=swing(rig.ELB,e); wr=Rf.T
     D=rig.fk(g['pose'],wr); v=rig.skin(rig.V1,grip.W,D); f=F[keep]; ft=FT[keep]; out=[]
-    P,sf=SL['L' if mirror else 'R']; p=P@D['forearm'][0].T+D['forearm'][1]
+    P,sf,up=SL['L' if mirror else 'R']; Q=P
+    if elbow is not None: so=wr@(R.T@(S@(M[0].T@(SHOULDER*[1,-1 if mirror else 1,1]-M[1]))-t)); K=swing(rig.ELB,so-rig.ELB); Q=P*(1-up)+((P-rig.ELB)@K.T+rig.ELB)*up
+    p=Q@D['forearm'][0].T+D['forearm'][1]
     for q,ff,ex in ((v,f,dict(UV=uv,FT=ft,tex=tex)),(p,sf,dict(color=(92,80,70)))):
         if ff is sf and not arm: continue
         n=rast.vnorm(q,F if ff is f else ff); q=(q@R.T+t)@S@M[0].T+M[1]; n=n@R.T@S@M[0].T; out.append(dict(V=q,F=ff,N=n,**ex))

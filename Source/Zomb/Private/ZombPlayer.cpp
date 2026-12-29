@@ -4,12 +4,14 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "UObject/ConstructorHelpers.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "ZombCathedral.h"
 #include "ZombGameMode.h"
+#include "ZombHand.h"
 
 AZombPlayer::AZombPlayer()
 {
@@ -56,6 +58,7 @@ AZombPlayer::AZombPlayer()
     auto* Tool = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WoodenAxe"));
     Tool->SetupAttachment(Axe);
     Tool->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Tool->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Mesh(TEXT("/Game/Axe/SM_WoodenAxe.SM_WoodenAxe"));
     Tool->SetStaticMesh(Mesh.Object);
     Shotgun = CreateDefaultSubobject<USceneComponent>(TEXT("Shotgun"));
@@ -66,18 +69,25 @@ AZombPlayer::AZombPlayer()
     ShotgunTrigger = AddPart(Shotgun, TEXT("Shotgun"), TEXT("Trigger"));
     Shell = AddPart(Shotgun, TEXT("Shotgun"), TEXT("Shell"));
     Hull = AddPart(Shotgun, TEXT("Shotgun"), TEXT("Hull"));
+    Plank = AddPart(Camera, TEXT("Oak"), TEXT("Board"));
+    auto AddHand = [this](const TCHAR* Side)
+    {
+        auto* Hand = CreateDefaultSubobject<UZombHand>(*(FString(Side) + TEXT("Hand")));
+        Hand->SetupAttachment(Camera);
+        ConstructorHelpers::FObjectFinder<USkeletalMesh> Skin(
+            *FString::Printf(TEXT("/Game/Hands/SK_Hand%s.SK_Hand%s"), Side, Side));
+        Hand->SetSkinnedAssetAndUpdate(Skin.Object);
+        return Hand;
+    };
+    RightHand = AddHand(TEXT("Right"));
+    LeftHand = AddHand(TEXT("Left"));
+    LeftHand->Mirror();
 }
 
 void AZombPlayer::BeginPlay()
 {
     Super::BeginPlay();
     Mode = GetWorld()->GetAuthGameMode<AZombGameMode>();
-    if (!Mode || !Mode->Scene())
-        return;
-
-    auto& Scene = *Mode->Scene();
-    Plank = Scene.Part(Camera, {34, -23, -20}, {67, 8, 10}, {237, 168, 78});
-    Plank->SetRelativeRotation(FRotator(5, 8, 0));
     Plank->SetVisibility(false);
     // There is no body to cast a matching shadow.
     for (auto* Held : {Pistol.Get(), Axe.Get(), Shotgun.Get()})
@@ -235,7 +245,7 @@ void AZombPlayer::StopInput(bool bPause)
 void AZombPlayer::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
-    if (!Mode || !Plank)
+    if (!Mode)
         return;
 
     const auto& Run = Mode->Drill();
@@ -250,7 +260,9 @@ void AZombPlayer::Tick(float DeltaSeconds)
     Camera->SetFieldOfView(FMath::Lerp(90.f, 65.f, AimAlpha));
     // Keep the 92 cm sight line inside the 34 cm capsule, even flush
     // against a board. First person scale preserves its angular size.
-    Camera->SetFirstPersonScale(State.Equipped == Zomb::Weapon::Shotgun ? .36f : .54f);
+    // The axe reaches further out, so it shrinks the most.
+    Camera->SetFirstPersonScale(State.Equipped == Zomb::Weapon::Shotgun ? .36f
+        : State.Equipped == Zomb::Weapon::Axe ? .30f : .54f);
     GetCharacterMovement()->MaxWalkSpeed = bSlow ? 180.f
         : AimAlpha > 0 ? FMath::Lerp(360.f, 180.f, AimAlpha)
         : bSprint && Mode->CanSprint() ? 600.f : 360.f;
@@ -260,7 +272,13 @@ void AZombPlayer::Tick(float DeltaSeconds)
     Pistol->SetVisibility(State.Equipped == Zomb::Weapon::Pistol, true);
     Axe->SetVisibility(State.Equipped == Zomb::Weapon::Axe && bHandsFree, true);
     Shotgun->SetVisibility(State.Equipped == Zomb::Weapon::Shotgun && bHandsFree, true);
-    Plank->SetVisibility(State.CarriedPlank >= 0);
+    Plank->SetVisibility(!bHandsFree);
+    // A board on edge, held by its top. Middle is the offset of its centre from the hand.
+    const auto Carry = [this](const FTransform& Board, double Middle)
+    {
+        const FTransform Mesh(FQuat::Identity, FVector(0, Middle, -5.4), FVector(.54, .37, .257));
+        Plank->SetRelativeTransform(Mesh * Board);
+    };
 
     // Rotate about the source pins. The exported meshes share one origin per weapon.
     auto Pivot = [](UStaticMeshComponent* Part, FVector Pin, double Angle)
@@ -289,7 +307,35 @@ void AZombPlayer::Tick(float DeltaSeconds)
         Slide->SetRelativeLocation({-3.6 * Travel, 0, 0});
         Magazine->SetRelativeLocation({-4 * Drop, 0, -18 * Drop});
         Pivot(Hammer, {-2.9, 0, 4.94}, -32 * (1. - FMath::SmoothStep(0., .044, Shot)));
-        Pivot(Trigger, {5.12, 0, 3.58}, -9 * (1. - FMath::SmoothStep(.05, .17, Shot)));
+        const double Pull = 1. - FMath::SmoothStep(.05, .17, Shot);
+        Pivot(Trigger, {5.12, 0, 3.58}, -9 * Pull);
+        const FTransform Gun = Pistol->GetRelativeTransform();
+        const FVector RightElbow = FMath::Lerp(FVector(-2, 18, -22), FVector(13, 6, -17), AimAlpha);
+        const FVector LeftElbow = FMath::Lerp(FVector(3, -4, -22), FVector(14.5, -12, -13), AimAlpha);
+        FHandPose Right = RightHand->Grip(Zomb::PistolRGrip, Gun, RightElbow);
+        Right.Bend[Zomb::TriggerJoint] += 9 * Pull;
+        RightHand->Hold(Right);
+        FHandPose Left = LeftHand->Grip(Zomb::PistolLGrip, Gun, LeftElbow);
+        // The left hand lets go to change the magazine.
+        const double Reach = FMath::SmoothStep(.02, .17, Reload) - FMath::SmoothStep(.74, .95, Reload);
+        if (!bHandsFree)
+        {
+            // The board waits under the arm while the hand is busy.
+            const FTransform Board(FRotator(-12, -62, -6), FVector(31, -19, -17) + Reach * FVector(-6, -8, -26));
+            Carry(Board, -30);
+            Left = LeftHand->Grip(Zomb::BoardGrip, Board, FVector(8, -14, -32));
+        }
+        LeftHand->Hold(UZombHand::Blend(Left,
+            LeftHand->Grip(Zomb::MagLGrip, Magazine->GetRelativeTransform() * Gun, LeftElbow), Reach));
+    }
+    else if (!bHandsFree)
+    {
+        const FTransform Board(FRotator(-22, 0, 2), FVector(40, 0, -19));
+        Carry(Board, 0);
+        RightHand->Hold(RightHand->Grip(Zomb::BoardGrip,
+            FTransform(FVector(0, 14, 0)) * Board, FVector(12, 25, -30)));
+        LeftHand->Hold(LeftHand->Grip(Zomb::BoardGrip,
+            FTransform(FVector(0, -13, 0)) * Board, FVector(12, -25, -30)));
     }
     if (Shotgun->IsVisible())
     {
@@ -323,7 +369,8 @@ void AZombPlayer::Tick(float DeltaSeconds)
         const double Lift = FMath::Max(FMath::SmoothStep(.44, .54, Shot) - FMath::SmoothStep(.62, .72, Shot),
             FMath::SmoothStep(.48, .62, Insert) - FMath::SmoothStep(.90, 1., Insert));
         Pivot(Carrier, {-12.19, 0, 1.28}, 17 * Lift);
-        Pivot(ShotgunTrigger, {-16.12, 0, .09}, -12 * (1. - FMath::SmoothStep(.05, .17, Shot)));
+        const double Pull = 1. - FMath::SmoothStep(.05, .17, Shot);
+        Pivot(ShotgunTrigger, {-16.12, 0, .09}, -12 * Pull);
         // From below the view to the loading port, then forward into the tube. The rim is
         // 2 mm wider than the bore, so the shell narrows on the way in.
         Shell->SetHiddenInGame(Insert < .1 || Insert > .9);
@@ -335,6 +382,23 @@ void AZombPlayer::Tick(float DeltaSeconds)
         Hull->SetHiddenInGame(Air < 0 || Air > .6);
         Hull->SetRelativeLocationAndRotation(FVector(-9 - 30 * Air, 190 * Air, 3.9 + 110 * Air - 490 * Air * Air),
             FRotator(-500 * Air, -700 * Air, 0));
+
+        const FTransform Gun = Shotgun->GetRelativeTransform();
+        FHandPose Right = RightHand->Grip(Zomb::ShotgunRGrip, Gun,
+            FMath::Lerp(FMath::Lerp(FVector(-14, 26, -18), FVector(-8, 18, -18), AimAlpha), FVector(0, 32, -40), Tilt));
+        Right.Bend[Zomb::TriggerJoint] += 10 * Pull;
+        RightHand->Hold(Right);
+        // The left hand brings each shell up to the port, starts it into the tube and goes back for the next.
+        const double Start = FMath::Min(Push, .3);
+        const double Away = FMath::SmoothStep(.66, 1., Insert);
+        const FTransform Held(FRotator(FMath::Lerp(30 - 16 * Rise - 14 * Start, 30., Away), 0, 0),
+            FMath::Lerp(FMath::Lerp(FVector(-11, 16, -1), FVector(-11, 0, -1.2), Rise)
+                + Start * FVector(14, 0, 2.475), FVector(-11, 16, -1), Away));
+        LeftHand->Hold(UZombHand::Blend(
+            LeftHand->Grip(Zomb::PumpLGrip, Pump->GetRelativeTransform() * Gun,
+                FMath::Lerp(FVector(18, -14, -32), FVector(24, -15, -28), AimAlpha)),
+            LeftHand->Grip(Zomb::ShellLGrip, Held * Gun, FVector(0, -18, -30)),
+            FMath::SmoothStep(0., .6, double(LoadAlpha))));
     }
     else
         LoadAlpha = 0;
@@ -351,9 +415,14 @@ void AZombPlayer::Tick(float DeltaSeconds)
             + Strike * FVector(17, -17, 28) + Finish * FVector(-4, -12, -10);
         const FRotator Pose(-11 + 14 * Windup - 49 * Strike - 21 * Finish,
             -24 + 13 * Windup + 15 * Strike - 14 * Finish, 10 + 6 * Windup - 10 * Strike);
-        // Project the whole tool toward the eye, preserving its angular size
-        // while keeping the extended head inside the player capsule.
-        constexpr double ViewScale = .30;
-        Axe->SetRelativeTransform(FTransform(Pose, Grip * ViewScale, FVector(ViewScale)));
+        Axe->SetRelativeLocationAndRotation(Grip, Pose);
+        // The wrists straighten as the arms reach out.
+        const FTransform Tool(Pose, Grip);
+        const FVector RightElbow = FMath::Lerp(FVector(20, 30, -46), FVector(35, 18, -14), Strike);
+        const FVector LeftElbow = FMath::Lerp(FVector(16, 6, -56), FVector(20, -8, -16), Strike);
+        RightHand->Hold(UZombHand::Blend(RightHand->Grip(Zomb::AxeRGrip, Tool, RightElbow),
+            RightHand->Grip(Zomb::AxeRStrikeGrip, Tool, RightElbow), Strike));
+        LeftHand->Hold(UZombHand::Blend(LeftHand->Grip(Zomb::AxeLGrip, Tool, LeftElbow),
+            LeftHand->Grip(Zomb::AxeLStrikeGrip, Tool, LeftElbow), Strike));
     }
 }

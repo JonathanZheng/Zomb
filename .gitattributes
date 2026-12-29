@@ -48,3 +48,6 @@ docs/axe/*.mp4 filter=lfs diff=lfs merge=lfs -text
 
 # Pistol movement evidence
 docs/pistol/*.mp4 filter=lfs diff=lfs merge=lfs -text
+
+# Shotgun movement evidence
+docs/shotgun/*.mp4 filter=lfs diff=lfs merge=lfs -text

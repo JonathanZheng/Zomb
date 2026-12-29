@@ -34,22 +34,23 @@ AZombPlayer::AZombPlayer()
     Pistol->SetupAttachment(Camera);
     Camera->SetEnableFirstPersonScale(true);
     Camera->SetFirstPersonScale(.54f);
-    auto AddPart = [this](const TCHAR* Name)
+    auto AddPart = [this](USceneComponent* Parent, const TCHAR* Weapon, const TCHAR* Name)
     {
-        auto* Piece = CreateDefaultSubobject<UStaticMeshComponent>(Name);
-        Piece->SetupAttachment(Pistol);
+        const FString Label = FString(Weapon) + Name;
+        auto* Piece = CreateDefaultSubobject<UStaticMeshComponent>(*Label);
+        Piece->SetupAttachment(Parent);
         Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Piece->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);
-        const FString Path = FString::Printf(TEXT("/Game/Pistol/SM_Pistol%s.SM_Pistol%s"), Name, Name);
+        const FString Path = FString::Printf(TEXT("/Game/%s/SM_%s.SM_%s"), Weapon, *Label, *Label);
         ConstructorHelpers::FObjectFinder<UStaticMesh> Mesh(*Path);
         Piece->SetStaticMesh(Mesh.Object);
         return Piece;
     };
-    AddPart(TEXT("Frame"));
-    Slide = AddPart(TEXT("Slide"));
-    Magazine = AddPart(TEXT("Magazine"));
-    Hammer = AddPart(TEXT("Hammer"));
-    Trigger = AddPart(TEXT("Trigger"));
+    AddPart(Pistol, TEXT("Pistol"), TEXT("Frame"));
+    Slide = AddPart(Pistol, TEXT("Pistol"), TEXT("Slide"));
+    Magazine = AddPart(Pistol, TEXT("Pistol"), TEXT("Magazine"));
+    Hammer = AddPart(Pistol, TEXT("Pistol"), TEXT("Hammer"));
+    Trigger = AddPart(Pistol, TEXT("Pistol"), TEXT("Trigger"));
     Axe = CreateDefaultSubobject<USceneComponent>(TEXT("Axe"));
     Axe->SetupAttachment(Camera);
     auto* Tool = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WoodenAxe"));
@@ -59,6 +60,12 @@ AZombPlayer::AZombPlayer()
     Tool->SetStaticMesh(Mesh.Object);
     Shotgun = CreateDefaultSubobject<USceneComponent>(TEXT("Shotgun"));
     Shotgun->SetupAttachment(Camera);
+    AddPart(Shotgun, TEXT("Shotgun"), TEXT("Body"));
+    Pump = AddPart(Shotgun, TEXT("Shotgun"), TEXT("Pump"));
+    Carrier = AddPart(Shotgun, TEXT("Shotgun"), TEXT("Carrier"));
+    ShotgunTrigger = AddPart(Shotgun, TEXT("Shotgun"), TEXT("Trigger"));
+    Shell = AddPart(Shotgun, TEXT("Shotgun"), TEXT("Shell"));
+    Hull = AddPart(Shotgun, TEXT("Shotgun"), TEXT("Hull"));
 }
 
 void AZombPlayer::BeginPlay()
@@ -69,9 +76,6 @@ void AZombPlayer::BeginPlay()
         return;
 
     auto& Scene = *Mode->Scene();
-    Scene.AddShotgun(Shotgun);
-    for (const auto& Piece : Shotgun->GetAttachChildren())
-        CastChecked<UStaticMeshComponent>(Piece)->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);
     Plank = Scene.Part(Camera, {34, -23, -20}, {67, 8, 10}, {237, 168, 78});
     Plank->SetRelativeRotation(FRotator(5, 8, 0));
     Plank->SetVisibility(false);
@@ -258,7 +262,12 @@ void AZombPlayer::Tick(float DeltaSeconds)
     Shotgun->SetVisibility(State.Equipped == Zomb::Weapon::Shotgun && bHandsFree, true);
     Plank->SetVisibility(State.CarriedPlank >= 0);
 
-    const float Kick = FMath::Clamp(static_cast<float>(State.NextAttackUs - State.ElapsedUs) / 250000.f, 0.f, 1.f);
+    // Rotate about the source pins. The exported meshes share one origin per weapon.
+    auto Pivot = [](UStaticMeshComponent* Part, FVector Pin, double Angle)
+    {
+        const FRotator Rotation(Angle, 0, 0);
+        Part->SetRelativeLocationAndRotation(Pin - Rotation.RotateVector(Pin), Rotation);
+    };
     if (Pistol->IsVisible())
     {
         const double Reload = bReload ? 1. - double(State.ReloadUntilUs - State.ElapsedUs)
@@ -279,19 +288,56 @@ void AZombPlayer::Tick(float DeltaSeconds)
                 -42 * Tilt - 2 * Recoil));
         Slide->SetRelativeLocation({-3.6 * Travel, 0, 0});
         Magazine->SetRelativeLocation({-4 * Drop, 0, -18 * Drop});
-        // Rotate about the source pins. The exported meshes share the frame origin.
-        auto Pivot = [](UStaticMeshComponent* Part, FVector Pin, double Angle)
-        {
-            const FRotator Rotation(Angle, 0, 0);
-            Part->SetRelativeLocationAndRotation(Pin - Rotation.RotateVector(Pin), Rotation);
-        };
         Pivot(Hammer, {-2.9, 0, 4.94}, -32 * (1. - FMath::SmoothStep(0., .044, Shot)));
         Pivot(Trigger, {5.12, 0, 3.58}, -9 * (1. - FMath::SmoothStep(.05, .17, Shot)));
     }
-    const FVector Stock = FMath::Lerp(FVector(28, 14, -16), FVector(42, 0, -5.5), AimAlpha);
-    Shotgun->SetRelativeLocationAndRotation(Stock + FVector(-Kick * 6, 0, 0)
-        + (bReload ? FVector(-6, 0, -6) : FVector::ZeroVector),
-        FRotator(bReload ? 24.f : Kick * 9.f, -4 * (1 - AimAlpha), bReload ? -35.f : 0.f));
+    if (Shotgun->IsVisible())
+    {
+        const double Shot = (State.ElapsedUs - Mode->ShotgunShotUs()) / 1000000.;
+        const double Home = .66; // The pump is back, well before the next shot at 0.9 s.
+        // A load that starts right after a shot has less time to show its first shell, or none.
+        const double Left = (State.ReloadUntilUs - State.ElapsedUs) / 1000000.;
+        const double Span = FMath::Min(Zomb::Encounter::ShellDurationUs / 1000000., Shot + Left - Home);
+        const bool bLoad = bReload && Shot > Home && Span > .3;
+        // Stay rolled over between shells. A shot catches the gun mostly upright.
+        LoadAlpha = FMath::FInterpConstantTo(Shot < .1 ? FMath::Min(LoadAlpha, .35f) : LoadAlpha,
+            bLoad ? 1.f : 0.f, DeltaSeconds, 5.f);
+        const double Tilt = FMath::SmoothStep(0., 1., double(LoadAlpha));
+        const double Insert = bLoad ? 1. - Left / Span : 0.;
+        const double Recoil = FMath::SmoothStep(0., .045, Shot) - FMath::SmoothStep(.045, .30, Shot);
+        const double Back = FMath::SmoothStep(.28, .42, Shot) - FMath::SmoothStep(.50, Home, Shot);
+        const double Work = (FMath::SmoothStep(.24, .40, Shot) - FMath::SmoothStep(.52, .80, Shot))
+            * (1. - .6 * AimAlpha);
+        // Aimed, the eye is 8 cm above the bead line and just behind the receiver. That keeps
+        // the stock below the view, and the pitch puts the bead at (50, 5.5) on the centre.
+        const FVector Hold = FMath::Lerp(FVector(28, 14, -16), FVector(33.65, 0, -10.3), AimAlpha);
+        const FVector Angles = FMath::Lerp(FVector(1, -4, 0), FVector(5.54, 0, 0), AimAlpha); // Pitch, yaw, roll
+        // To load, the gun rolls over until the port underneath faces the eye.
+        const FVector Pose = FMath::Lerp(Angles, FVector(25, -22, 150), Tilt)
+            + Recoil * FVector(7, 0, 0) + Work * FVector(3, 2, 8);
+        Shotgun->SetRelativeLocationAndRotation(FMath::Lerp(Hold, FVector(36, 6, -8), Tilt)
+            + Recoil * FVector(-5, 0, 0) + Work * FVector(-1, -1, 1), FRotator(Pose.X, Pose.Y, Pose.Z));
+        Pump->SetRelativeLocation({-7.05 * Back, 0, 0}); // The bolt rides on the same bars.
+        const double Rise = FMath::SmoothStep(.12, .50, Insert);
+        const double Push = FMath::SmoothStep(.54, .86, Insert);
+        const double Lift = FMath::Max(FMath::SmoothStep(.44, .54, Shot) - FMath::SmoothStep(.62, .72, Shot),
+            FMath::SmoothStep(.48, .62, Insert) - FMath::SmoothStep(.90, 1., Insert));
+        Pivot(Carrier, {-12.19, 0, 1.28}, 17 * Lift);
+        Pivot(ShotgunTrigger, {-16.12, 0, .09}, -12 * (1. - FMath::SmoothStep(.05, .17, Shot)));
+        // From below the view to the loading port, then forward into the tube. The rim is
+        // 2 mm wider than the bore, so the shell narrows on the way in.
+        Shell->SetHiddenInGame(Insert < .1 || Insert > .9);
+        Shell->SetRelativeLocationAndRotation(FMath::Lerp(FVector(-11, 16, -1), FVector(-11, 0, -1.2), Rise)
+            + Push * FVector(14, 0, 2.475), FRotator(30 - 16 * Rise - 14 * Push, 0, 0));
+        Shell->SetRelativeScale3D(FVector(1. - .1 * Push));
+        // The spent hull leaves by the port on the right and drops out of view.
+        const double Air = Shot - .40;
+        Hull->SetHiddenInGame(Air < 0 || Air > .6);
+        Hull->SetRelativeLocationAndRotation(FVector(-9 - 30 * Air, 190 * Air, 3.9 + 110 * Air - 490 * Air * Air),
+            FRotator(-500 * Air, -700 * Air, 0));
+    }
+    else
+        LoadAlpha = 0;
     if (Axe->IsVisible())
     {
         // The cutting edge reaches the centre of the sweep at 175 ms. A hit

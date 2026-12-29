@@ -9,7 +9,9 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -22,6 +24,7 @@
 #include "Misc/Parse.h"
 #include "Pursuit.h"
 #include "Sound/SoundWave.h"
+#include "StaticMeshResources.h"
 #include "UObject/UObjectIterator.h"
 #include "ZombCathedral.h"
 #include "ZombGameMode.h"
@@ -1561,6 +1564,7 @@ public:
             break;
         case 2:
             Test.TestTrue(TEXT("Aim shotgun"), State.HasShotgun && Player->AimFraction() == 1);
+            Test.TestTrue(TEXT("Shotgun bead sits on the shot axis"), BeadInView(*Player).IsNearlyZero(.05));
             Mode->Use();
             break;
         case 3:
@@ -1658,6 +1662,8 @@ public:
             Next = GetCurrentRunTime() + 1.25;
             break;
         case 19:
+            Test.TestTrue(TEXT("Shotgun settles back on the shot axis with the pump home"),
+                BeadInView(*Player).IsNearlyZero(.05) && Piece(*Player, TEXT("ShotgunPump")).IsNearlyZero());
             if (bCapture)
                 Mode->CaptureView();
             break;
@@ -1679,6 +1685,28 @@ public:
     }
 
 private:
+    static FVector Piece(AZombPlayer& Player, const TCHAR* Name)
+    {
+        return CastChecked<USceneComponent>(Player.GetDefaultSubobjectByName(Name))->GetRelativeLocation();
+    }
+
+    // How far right and up of the view axis the top of the front bead is, in centimetres.
+    // The bead is the highest point of the gun, so nothing may stand above it.
+    static FVector2D BeadInView(AZombPlayer& Player)
+    {
+        const auto* Body = CastChecked<UStaticMeshComponent>(Player.GetDefaultSubobjectByName(TEXT("ShotgunBody")));
+        FVector Top(50, 0, Body->GetStaticMesh()->GetBoundingBox().Max.Z);
+#if WITH_EDITOR // Cooked meshes do not keep their vertices in memory.
+        const auto& Points = Body->GetStaticMesh()->GetRenderData()->LODResources[0].VertexBuffers.PositionVertexBuffer;
+        Top.Z = -1;
+        for (uint32 I = 0; I < Points.GetNumVertices(); ++I)
+            if (Points.VertexPosition(I).Z > Top.Z)
+                Top = FVector(Points.VertexPosition(I));
+#endif
+        const FVector Bead = Body->GetAttachParent()->GetRelativeTransform().TransformPosition(Top);
+        return {Bead.Y, Bead.Z};
+    }
+
     FAutomationTestBase& Test;
     int32 Step = 0;
     double Next = 0;

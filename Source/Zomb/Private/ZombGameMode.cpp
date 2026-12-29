@@ -188,6 +188,7 @@ void AZombGameMode::RestartDrill()
     LastTrapUs = -1;
     bSwingPending = bRepairHeld = false;
     LastPistolShotUs = -Zomb::Encounter::PistolCooldownUs;
+    LastShotgunShotUs = -2 * Zomb::Encounter::PumpCooldownUs;
     SwingStartUs = -1;
     LastDryFireUs = LastBellUs = -1;
     Announced = {};

@@ -93,6 +93,12 @@ AZombCathedral::AZombCathedral()
             ConstructorHelpers::FObjectFinder<UStaticMesh> Section(*Path);
             Ashlar.Add(Section.Object);
         }
+    for (const TCHAR* Name : {TEXT("Body"), TEXT("Pump"), TEXT("Carrier"), TEXT("Trigger")})
+    {
+        const FString Path = FString::Printf(TEXT("/Game/Shotgun/SM_Shotgun%s.SM_Shotgun%s"), Name, Name);
+        ConstructorHelpers::FObjectFinder<UStaticMesh> Piece(*Path);
+        ShotgunParts.Add(Piece.Object);
+    }
 }
 
 void AZombCathedral::Tint(UStaticMeshComponent* Mesh, FColor Color)
@@ -135,7 +141,7 @@ UStaticMeshComponent* AZombCathedral::Part(USceneComponent* Parent, FVector Cent
 
 bool AZombCathedral::Build()
 {
-    if (!Cube || !BaseMaterial || !GlowMaterial || !Oak || !OakLong || !OakShort)
+    if (!Cube || !BaseMaterial || !GlowMaterial || !Oak || !OakLong || !OakShort || ShotgunParts.Contains(nullptr))
         return false;
     using namespace Zomb;
     const auto& Layout = Cathedral();
@@ -265,9 +271,21 @@ bool AZombCathedral::Build()
     // Its outline marks the vestry from down the aisle until it is taken.
     WallShotgun = NewObject<USceneComponent>(this);
     WallShotgun->SetupAttachment(GetRootComponent());
-    WallShotgun->SetRelativeLocationAndRotation(World(Layout.Vestry) + FVector(-78, 0, 162), FRotator(0, -90, 0));
+    const FVector Rack = World(Layout.Vestry) + FVector(-78, 0, 162);
+    WallShotgun->SetRelativeLocationAndRotation(Rack, FRotator(0, -90, 0));
     WallShotgun->RegisterComponent();
-    AddShotgun(WallShotgun);
+    for (const auto& Mesh : ShotgunParts)
+    {
+        auto* Piece = Part(WallShotgun, FVector::ZeroVector, FVector(100), IronColor);
+        Piece->SetStaticMesh(Mesh);
+        Piece->EmptyOverrideMaterials();
+    }
+    // Two pegs carry the barrel and the grip. They stay when the gun is taken.
+    for (const FVector& Rest : {FVector(-.5, -31, 2.8), FVector(-.5, 21, -.8)})
+    {
+        Part(GetRootComponent(), Rack + Rest + FVector(0, 0, -.7), {7, 1.4, 1.4}, IronColor);
+        Part(GetRootComponent(), Rack + Rest + FVector(3.2, 0, .2), {.8, 1.4, 3.2}, IronColor);
+    }
     ResetPlanks();
     SetWorkLights(true);
 
@@ -518,21 +536,6 @@ void AZombCathedral::BuildLanding(FVector Centre)
         Part(Plate, {0, 28. * I, 2.5}, {226, 22, 1}, {127, 141, 153});
         Part(Plate, {0, 28. * I, 3.2}, {204, 3, .4}, IronColor)->SetMaterial(0, PlateStrips);
     }
-}
-
-void AZombCathedral::AddShotgun(USceneComponent* Parent)
-{
-    const FColor Steel(152, 159, 172); // Pale enough to read against its iron backing.
-    const FColor Wood(159, 106, 68);
-    Part(Parent, {22, 0, 3}, {60, 3, 3}, Steel); // Barrel
-    // Top of the front bead and both shoulders of the rear notch at 5.5 cm.
-    Part(Parent, {50, 0, 5}, {.6, .5, 1}, SupplyColor);
-    for (double Side : {-1., 1.})
-        Part(Parent, {-8, Side * .65, 5}, {1, .8, 1}, IronColor);
-    Part(Parent, {18, 0, -1}, {50, 3, 3}, Steel); // Tube
-    Part(Parent, {20, 0, -1}, {18, 5, 5}, SupplyColor); // Pump
-    Part(Parent, {-10, 0, 0}, {22, 4.5, 8}, Steel);
-    Part(Parent, {-36, 0, -6}, {32, 4, 9}, Wood)->SetRelativeRotation(FRotator(12, 0, 0));
 }
 
 void AZombCathedral::ResetPlanks()

@@ -13,12 +13,12 @@ The source is a single scanned right arm in one pose, without a skeleton. The sl
 - Removed one of the two rounds of subdivision. The quads that are left are the author's own, so the joints keep clean loops.
 - Scaled the arm to a hand 19 cm long and cut it off under the sleeve.
 - Added a skeleton with three joints in each finger and the thumb, a wrist, an elbow and an upper arm. Every joint has a helper bone that turns half way, so bent fingers and wrists keep their thickness.
-- Packed the skin into one 2048 map, removed most of the light baked into its colour and darkened it to a tan. Added grime in the creases, on the pads and under the nails.
+- Packed the skin into one 2048 map, removed most of the light baked into its colour and darkened it to a tan. Added grime in the creases, on the pads, under the free edge of the nails and in the fold around them, and fine relief for pores and creases.
 - Mirrored the arm for the left hand. The two have different grime, freckles, scratches and redness over the knuckles, and a differently folded sleeve. The left has a healing graze on the back.
 - Simulated a pushed up canvas work sleeve for each arm.
 - Fitted a grip for every held item. A solver turns the joints until the pads touch and nothing sinks in, within the range of a real hand. The results are in `HandGrips.h`.
 
-Each arm has 16,414 triangles of skin and 29,252 of sleeve. The files in `Content/Hands` take 34 MB in Git LFS.
+Each arm has 16,414 triangles of skin and 29,252 of sleeve. The files in `Content/Hands` take 37 MB in Git LFS.
 
 ## Rebuild
 

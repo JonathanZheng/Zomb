@@ -372,7 +372,7 @@ void AZombPlayer::Tick(float DeltaSeconds)
         const FVector Pose = FMath::Lerp(Angles, RolledAngles, Tilt)
             + Recoil * FVector(7, 0, 0) + Work * FVector(3, 2, 8);
         Shotgun->SetRelativeLocationAndRotation(FMath::Lerp(Hold, RolledHold, Tilt)
-            + Recoil * FVector(-5, 0, 0) + Work * FVector(-1, -1, 1), FRotator(Pose.X, Pose.Y, Pose.Z));
+            + Recoil * FVector(-4, 0, 3) + Work * FVector(-1, -1, 1), FRotator(Pose.X, Pose.Y, Pose.Z));
         Pump->SetRelativeLocation({-7.05 * Back, 0, 0}); // The bolt rides on the same bars.
         const double Rise = FMath::SmoothStep(.05, .42, Insert);
         const double Push = FMath::SmoothStep(.50, .82, Insert);

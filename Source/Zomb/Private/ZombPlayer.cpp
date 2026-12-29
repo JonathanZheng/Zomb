@@ -294,34 +294,42 @@ void AZombPlayer::Tick(float DeltaSeconds)
     if (Shotgun->IsVisible())
     {
         const double Shot = (State.ElapsedUs - Mode->ShotgunShotUs()) / 1000000.;
-        // Stay tipped over between shells. A shot brings the muzzle back down at once.
-        LoadAlpha = FMath::FInterpConstantTo(LoadAlpha, bReload ? 1.f : 0.f, DeltaSeconds, Shot < .1 ? 14.f : 5.f);
+        const double Home = .66; // The pump is back, well before the next shot at 0.9 s.
+        // A load that starts right after a shot has less time to show its first shell, or none.
+        const double Left = (State.ReloadUntilUs - State.ElapsedUs) / 1000000.;
+        const double Span = FMath::Min(Zomb::Encounter::ShellDurationUs / 1000000., Shot + Left - Home);
+        const bool bLoad = bReload && Shot > Home && Span > .3;
+        // Stay rolled over between shells. A shot catches the gun mostly upright.
+        LoadAlpha = FMath::FInterpConstantTo(Shot < .1 ? FMath::Min(LoadAlpha, .35f) : LoadAlpha,
+            bLoad ? 1.f : 0.f, DeltaSeconds, 5.f);
         const double Tilt = FMath::SmoothStep(0., 1., double(LoadAlpha));
-        const double Insert = bReload ? 1. - double(State.ReloadUntilUs - State.ElapsedUs)
-            / Zomb::Encounter::ShellDurationUs : 0.;
+        const double Insert = bLoad ? 1. - Left / Span : 0.;
         const double Recoil = FMath::SmoothStep(0., .045, Shot) - FMath::SmoothStep(.045, .30, Shot);
-        // The pump is home again at 0.66 s, before the next shot is allowed at 0.9 s.
-        const double Back = FMath::SmoothStep(.28, .42, Shot) - FMath::SmoothStep(.50, .66, Shot);
+        const double Back = FMath::SmoothStep(.28, .42, Shot) - FMath::SmoothStep(.50, Home, Shot);
         const double Work = (FMath::SmoothStep(.24, .40, Shot) - FMath::SmoothStep(.52, .80, Shot))
             * (1. - .6 * AimAlpha);
-        // Bead top at (50, 5.5) in the gun XZ plane. The eye sits slightly over the
-        // receiver, so the rib shows as a strip that leads up to the bead.
-        const FVector Stock = FMath::Lerp(FVector(28, 14, -16), FVector(42, 0, -5.9), AimAlpha);
-        Shotgun->SetRelativeLocationAndRotation(
-            Stock + FVector(-5 * Recoil, 0, 0) + Tilt * FVector(16, -10, 10) + Work * FVector(-1, -1, 1),
-            FRotator(FMath::Lerp(1., .46, AimAlpha) + 7 * Recoil + 30 * Tilt + 3 * Work,
-                -4 * (1 - AimAlpha) + 20 * Tilt + 2 * Work, 105 * Tilt + 8 * Work));
+        // Aimed, the eye is 8 cm above the bead line and just behind the receiver. That keeps
+        // the stock below the view, and the pitch puts the bead at (50, 5.5) on the centre.
+        const FVector Hold = FMath::Lerp(FVector(28, 14, -16), FVector(33.65, 0, -10.3), AimAlpha);
+        const FVector Angles = FMath::Lerp(FVector(1, -4, 0), FVector(5.54, 0, 0), AimAlpha); // Pitch, yaw, roll
+        // To load, the gun rolls over until the port underneath faces the eye.
+        const FVector Pose = FMath::Lerp(Angles, FVector(25, -22, 150), Tilt)
+            + Recoil * FVector(7, 0, 0) + Work * FVector(3, 2, 8);
+        Shotgun->SetRelativeLocationAndRotation(FMath::Lerp(Hold, FVector(36, 6, -8), Tilt)
+            + Recoil * FVector(-5, 0, 0) + Work * FVector(-1, -1, 1), FRotator(Pose.X, Pose.Y, Pose.Z));
         Pump->SetRelativeLocation({-7.05 * Back, 0, 0}); // The bolt rides on the same bars.
-        const double Rise = FMath::SmoothStep(.30, .62, Insert);
-        const double Push = FMath::SmoothStep(.66, .86, Insert);
+        const double Rise = FMath::SmoothStep(.12, .50, Insert);
+        const double Push = FMath::SmoothStep(.54, .86, Insert);
         const double Lift = FMath::Max(FMath::SmoothStep(.44, .54, Shot) - FMath::SmoothStep(.62, .72, Shot),
-            FMath::SmoothStep(.55, .70, Insert) - FMath::SmoothStep(.90, 1., Insert));
+            FMath::SmoothStep(.48, .62, Insert) - FMath::SmoothStep(.90, 1., Insert));
         Pivot(Carrier, {-12.19, 0, 1.28}, 17 * Lift);
         Pivot(ShotgunTrigger, {-16.12, 0, .09}, -12 * (1. - FMath::SmoothStep(.05, .17, Shot)));
-        // Up to the loading port, then forward into the tube.
-        Shell->SetHiddenInGame(Insert < .3 || Insert > .9);
-        Shell->SetRelativeLocationAndRotation(FMath::Lerp(FVector(-15, 0, -11), FVector(-10.5, 0, -.6), Rise)
-            + Push * FVector(10, 0, 1.9), FRotator(14 * (1. - Push), 0, 0));
+        // From below the view to the loading port, then forward into the tube. The rim is
+        // 2 mm wider than the bore, so the shell narrows on the way in.
+        Shell->SetHiddenInGame(Insert < .1 || Insert > .9);
+        Shell->SetRelativeLocationAndRotation(FMath::Lerp(FVector(-11, 16, -1), FVector(-11, 0, -1.2), Rise)
+            + Push * FVector(14, 0, 2.475), FRotator(30 - 16 * Rise - 14 * Push, 0, 0));
+        Shell->SetRelativeScale3D(FVector(1. - .1 * Push));
         // The spent hull leaves by the port on the right and drops out of view.
         const double Air = Shot - .40;
         Hull->SetHiddenInGame(Air < 0 || Air > .6);

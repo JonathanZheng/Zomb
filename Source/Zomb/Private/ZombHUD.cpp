@@ -160,7 +160,7 @@ void AZombHUD::DrawHUD()
                 CX - 344, Height - 67, 688, 15, Muted);
             Label(TEXT("Shells: \"Ithaca Model 37 Riot Shotgun\" by 8sianDude, sketchfab.com/models/8caca0af16a74184bb63758f7b58c22a"),
                 CX - 344, Height - 49, 688, 15, Muted);
-            Label(TEXT("Both CC BY 4.0, creativecommons.org/licenses/by/4.0. Maker's marks removed, parts split, maps and meshes reduced."),
+            Label(TEXT("Both CC BY 4.0, creativecommons.org/licenses/by/4.0. Maker's marks removed, steel darkened, parts split, maps and meshes reduced."),
                 CX - 344, Height - 31, 688, 15, Muted);
         }
         return;

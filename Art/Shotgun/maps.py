@@ -40,6 +40,14 @@ def fill(maps, x, y, w, h):
         image[:] = cv2.inpaint(image, mask, 5, cv2.INPAINT_TELEA)
 
 
+def blue(colour):
+    """Darken the bare grey steel to a blued finish. Leave the polished parts, brass and paint alone."""
+    value = colour.astype(np.float32)
+    low, high = value.min(2), value.max(2)
+    steel = np.clip((165 - high) / 15, 0, 1) * np.clip((32 - (high - low)) / 8, 0, 1)
+    colour[:] = np.rint(value * (1 - steel[..., None] * (1 - np.float32((.54, .50, .47)))))
+
+
 def save(name, colour, orm, normal, sizes):
     # glTF packs roughness in green and metallic in blue. The shader reads red and green.
     rough = np.zeros_like(orm)
@@ -62,6 +70,10 @@ cover(bolt[1:], 622, 1300, 186, 62, 230, 0)       # Serial number
 fill(bolt[1:], 950, 1070, 16, 16)                 # Clipped copies of it
 fill(bolt[1:], 1950, 1040, 34, 18)
 fill(stock[1:], 146, 1422, 126, 524)              # Model name on the butt plate
+
+# The source steel is bright grey and looks white under a lamp. The real finish is blued.
+blue(body[0])
+blue(barrel[0])
 
 # Shell. Keep the gauge, drop the maker and the product name.
 hull = shell[0]

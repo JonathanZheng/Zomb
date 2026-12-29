@@ -14,6 +14,7 @@ Two free models, both under [CC BY 4.0](https://creativecommons.org/licenses/by/
 - Gave every mesh three levels of detail, at 100%, 50% and 20% of its triangles.
 - Reduced the 4096 square maps to 2048 or less and packed roughness and metallic into one map.
 - Erased the maker's name, model names, emblem, address and serial numbers from the receiver, barrel, bolt and butt plate, and the maker and product name from the shell.
+- Darkened the bare grey steel of the receiver, trigger guard and barrel to a blued finish, as on the real gun. The source steel looked white under a lamp. The bolt, carrier and bead keep their colours.
 
 What remains is generic: the gauge on the shell, `12 GA. 2 3/4"` on the hull and `12 GA` on the head. The shape and the chequering are still those of the real gun. The credit has to name the models, so it still contains the brand names.
 

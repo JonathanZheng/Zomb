@@ -43,7 +43,7 @@ private:
     bool AimingWeapon() const;
     bool bAimHeld = false;
     float AimAlpha = 0.f;
-    float LoadAlpha = 0.f; // How far the shotgun is tipped over to load shells.
+    float LoadAlpha = 0.f; // How far the shotgun is rolled over to load shells.
     bool bSprint = false;
     UPROPERTY()
     TObjectPtr<AZombGameMode> Mode;

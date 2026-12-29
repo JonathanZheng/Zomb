@@ -9,7 +9,9 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -22,6 +24,7 @@
 #include "Misc/Parse.h"
 #include "Pursuit.h"
 #include "Sound/SoundWave.h"
+#include "StaticMeshResources.h"
 #include "UObject/UObjectIterator.h"
 #include "ZombCathedral.h"
 #include "ZombGameMode.h"
@@ -1688,10 +1691,19 @@ private:
     }
 
     // How far right and up of the view axis the top of the front bead is, in centimetres.
+    // The bead is the highest point of the gun, so nothing may stand above it.
     static FVector2D BeadInView(AZombPlayer& Player)
     {
-        const auto* Gun = CastChecked<USceneComponent>(Player.GetDefaultSubobjectByName(TEXT("Shotgun")));
-        const FVector Bead = Gun->GetRelativeTransform().TransformPosition({50, 0, 5.5});
+        const auto* Body = CastChecked<UStaticMeshComponent>(Player.GetDefaultSubobjectByName(TEXT("ShotgunBody")));
+        FVector Top(50, 0, Body->GetStaticMesh()->GetBoundingBox().Max.Z);
+#if WITH_EDITOR // Cooked meshes do not keep their vertices in memory.
+        const auto& Points = Body->GetStaticMesh()->GetRenderData()->LODResources[0].VertexBuffers.PositionVertexBuffer;
+        Top.Z = -1;
+        for (uint32 I = 0; I < Points.GetNumVertices(); ++I)
+            if (Points.VertexPosition(I).Z > Top.Z)
+                Top = FVector(Points.VertexPosition(I));
+#endif
+        const FVector Bead = Body->GetAttachParent()->GetRelativeTransform().TransformPosition(Top);
         return {Bead.Y, Bead.Z};
     }
 

@@ -260,8 +260,8 @@ void AZombPlayer::Tick(float DeltaSeconds)
     Camera->SetFieldOfView(FMath::Lerp(90.f, 65.f, AimAlpha));
     // Keep the 92 cm sight line inside the 34 cm capsule, even flush
     // against a board. First person scale preserves its angular size.
-    // The axe reaches further out, so it shrinks the most.
-    Camera->SetFirstPersonScale(State.Equipped == Zomb::Weapon::Shotgun ? .36f
+    // The long tools reach further out, so they shrink the most.
+    Camera->SetFirstPersonScale(State.Equipped == Zomb::Weapon::Shotgun ? .31f
         : State.Equipped == Zomb::Weapon::Axe ? .30f : .54f);
     GetCharacterMovement()->MaxWalkSpeed = bSlow ? 180.f
         : AimAlpha > 0 ? FMath::Lerp(360.f, 180.f, AimAlpha)
@@ -290,8 +290,10 @@ void AZombPlayer::Tick(float DeltaSeconds)
     {
         const double Reload = bReload ? 1. - double(State.ReloadUntilUs - State.ElapsedUs)
             / Zomb::Encounter::ReloadDurationUs : 0.;
-        const double Tilt = FMath::SmoothStep(0., .23, Reload) - FMath::SmoothStep(.76, 1., Reload);
-        const double Drop = FMath::SmoothStep(.18, .39, Reload) - FMath::SmoothStep(.49, .71, Reload);
+        const double Tilt = FMath::SmoothStep(0., .2, Reload) - FMath::SmoothStep(.78, 1., Reload);
+        // The old magazine slides out of the grip and goes down to the belt, and a new one comes back.
+        const double Drop = FMath::SmoothStep(.14, .32, Reload) - FMath::SmoothStep(.52, .72, Reload);
+        const double Away = FMath::SmoothStep(.28, .44, Reload) - FMath::SmoothStep(.44, .60, Reload);
         const double Shot = (State.ElapsedUs - Mode->PistolShotUs()) / 1000000.;
         const double Recoil = FMath::SmoothStep(0., .045, Shot) - FMath::SmoothStep(.045, .25, Shot);
         const double Cycle = FMath::SmoothStep(0., .03, Shot) - FMath::SmoothStep(.04, .112, Shot);
@@ -300,42 +302,49 @@ void AZombPlayer::Tick(float DeltaSeconds)
         const double Travel = FMath::Max(Cycle, Lock);
         // Rear notch (-0.81, 7.85) and front blade (16.18, 7.77) in the
         // frame XZ plane. Raise the barrel a quarter degree to level them.
-        const FVector Grip = FMath::Lerp(FVector(32, 13, -17), FVector(44, 0, -7.85), AimAlpha);
-        Pistol->SetRelativeLocationAndRotation(Grip + FVector(-2 * Recoil + 3 * Tilt, 3 * Tilt, 10 * Tilt),
-            FRotator(FMath::Lerp(3.f, .28f, AimAlpha) + 9 * Recoil + 9 * Tilt, -5 * (1 - AimAlpha) + 38 * Tilt,
-                -42 * Tilt - 2 * Recoil));
+        // To reload, the gun comes up and rolls over until the open grip faces the left hand.
+        const FVector Grip = FMath::Lerp(FMath::Lerp(FVector(42, 9.5, -14), FVector(44, 0, -7.85), AimAlpha),
+            FVector(38, 14, -8), Tilt);
+        const FVector Pose = FMath::Lerp(FMath::Lerp(FVector(3, -5, 0), FVector(.28, 0, 0), AimAlpha),
+            FVector(20, -10, 66), Tilt); // Pitch, yaw, roll
+        Pistol->SetRelativeLocationAndRotation(Grip + FVector(-2 * Recoil, 0, 0),
+            FRotator(Pose.X + 9 * Recoil, Pose.Y, Pose.Z - 2 * Recoil));
         Slide->SetRelativeLocation({-3.6 * Travel, 0, 0});
-        Magazine->SetRelativeLocation({-4 * Drop, 0, -18 * Drop});
         Pivot(Hammer, {-2.9, 0, 4.94}, -32 * (1. - FMath::SmoothStep(0., .044, Shot)));
         const double Pull = 1. - FMath::SmoothStep(.05, .17, Shot);
         Pivot(Trigger, {5.12, 0, 3.58}, -9 * Pull);
         const FTransform Gun = Pistol->GetRelativeTransform();
-        const FVector RightElbow = FMath::Lerp(FVector(-2, 18, -22), FVector(13, 6, -17), AimAlpha);
-        const FVector LeftElbow = FMath::Lerp(FVector(3, -4, -22), FVector(14.5, -12, -13), AimAlpha);
+        Magazine->SetRelativeLocation(FVector(-3.3, 0, -13) * Drop
+            + Gun.InverseTransformVectorNoScale(FVector(-8, -16, -12)) * Away);
+        const FVector RightElbow = FMath::Lerp(FMath::Lerp(FVector(8, 21, -24), FVector(13, 6, -17), AimAlpha),
+            FVector(12, 30, -26), Tilt);
+        const FVector LeftElbow = FMath::Lerp(FMath::Lerp(FVector(11, -16, -26), FVector(14.5, -12, -13), AimAlpha),
+            FVector(6, -20, -26), Tilt);
         FHandPose Right = RightHand->Grip(Zomb::PistolRGrip, Gun, RightElbow);
         Right.Bend[Zomb::TriggerJoint] += 9 * Pull;
         RightHand->Hold(Right);
         FHandPose Left = LeftHand->Grip(Zomb::PistolLGrip, Gun, LeftElbow);
         // The left hand lets go to change the magazine.
-        const double Reach = FMath::SmoothStep(.02, .17, Reload) - FMath::SmoothStep(.74, .95, Reload);
+        const double Reach = FMath::SmoothStep(.02, .16, Reload) - FMath::SmoothStep(.74, .95, Reload);
         if (!bHandsFree)
         {
             // The board waits under the arm while the hand is busy.
-            const FTransform Board(FRotator(-12, -62, -6), FVector(31, -19, -17) + Reach * FVector(-6, -8, -26));
-            Carry(Board, -30);
-            Left = LeftHand->Grip(Zomb::BoardGrip, Board, FVector(8, -14, -32));
+            const FTransform Board(FRotator(-13, -55, -8), FVector(42, -22, -14) + Reach * FVector(-6, -8, -30));
+            Carry(Board, -46);
+            Left = LeftHand->Grip(Zomb::BoardGrip, Board, FVector(14, -36, -32));
         }
         LeftHand->Hold(UZombHand::Blend(Left,
             LeftHand->Grip(Zomb::MagLGrip, Magazine->GetRelativeTransform() * Gun, LeftElbow), Reach));
     }
     else if (!bHandsFree)
     {
-        const FTransform Board(FRotator(-22, 0, 2), FVector(40, 0, -19));
+        // The left hand holds the top edge and the right hand carries the bottom one.
+        const FTransform Board(FRotator(-26, 2, -10), FVector(46, 0, -11));
         Carry(Board, 0);
-        RightHand->Hold(RightHand->Grip(Zomb::BoardGrip,
-            FTransform(FVector(0, 14, 0)) * Board, FVector(12, 25, -30)));
+        RightHand->Hold(RightHand->Grip(Zomb::BoardUnderGrip,
+            FTransform(FVector(0, 19, 0)) * Board, FVector(18, 36, -26)));
         LeftHand->Hold(LeftHand->Grip(Zomb::BoardGrip,
-            FTransform(FVector(0, -13, 0)) * Board, FVector(12, -25, -30)));
+            FTransform(FVector(0, -19, 0)) * Board, FVector(16, -32, -29)));
     }
     if (Shotgun->IsVisible())
     {
@@ -354,31 +363,31 @@ void AZombPlayer::Tick(float DeltaSeconds)
         const double Back = FMath::SmoothStep(.28, .42, Shot) - FMath::SmoothStep(.50, Home, Shot);
         const double Work = (FMath::SmoothStep(.24, .40, Shot) - FMath::SmoothStep(.52, .80, Shot))
             * (1. - .6 * AimAlpha);
-        // Aimed, the eye is 8 cm above the bead line and just behind the receiver. That keeps
-        // the stock below the view, and the pitch puts the bead at (50, 5.5) on the centre.
-        const FVector Hold = FMath::Lerp(FVector(28, 14, -16), FVector(33.65, 0, -10.3), AimAlpha);
-        const FVector Angles = FMath::Lerp(FVector(1, -4, 0), FVector(5.54, 0, 0), AimAlpha); // Pitch, yaw, roll
+        // Aimed, the eye is 8 cm above the bead line and an arm's length behind the receiver, so the
+        // trigger hand shows. The pitch puts the bead at (50, 5.5) on the centre.
+        const FVector Hold = FMath::Lerp(FVector(50, 13, -14), FVector(57, 0, -10.3), AimAlpha);
+        const FVector Angles = FMath::Lerp(FVector(1, -5, 0), FVector(5.54, 0, 0), AimAlpha); // Pitch, yaw, roll
         // To load, the gun rolls over until the port underneath faces the eye.
-        const FVector RolledAngles(25, -22, 150), RolledHold(36, 6, -8);
+        const FVector RolledAngles(12, -14, 125), RolledHold(50, 6, -8);
         const FVector Pose = FMath::Lerp(Angles, RolledAngles, Tilt)
             + Recoil * FVector(7, 0, 0) + Work * FVector(3, 2, 8);
         Shotgun->SetRelativeLocationAndRotation(FMath::Lerp(Hold, RolledHold, Tilt)
             + Recoil * FVector(-5, 0, 0) + Work * FVector(-1, -1, 1), FRotator(Pose.X, Pose.Y, Pose.Z));
         Pump->SetRelativeLocation({-7.05 * Back, 0, 0}); // The bolt rides on the same bars.
-        const double Rise = FMath::SmoothStep(.12, .50, Insert);
-        const double Push = FMath::SmoothStep(.54, .86, Insert);
+        const double Rise = FMath::SmoothStep(.05, .42, Insert);
+        const double Push = FMath::SmoothStep(.50, .82, Insert);
         const double Lift = FMath::Max(FMath::SmoothStep(.44, .54, Shot) - FMath::SmoothStep(.62, .72, Shot),
-            FMath::SmoothStep(.48, .62, Insert) - FMath::SmoothStep(.90, 1., Insert));
+            FMath::SmoothStep(.44, .58, Insert) - FMath::SmoothStep(.86, .98, Insert));
         Pivot(Carrier, {-12.19, 0, 1.28}, 17 * Lift);
         const double Pull = 1. - FMath::SmoothStep(.05, .17, Shot);
         Pivot(ShotgunTrigger, {-16.12, 0, .09}, -12 * Pull);
         // From below the view to the loading port, then forward into the tube. The rim is
         // 2 mm wider than the bore, so the shell narrows on the way in.
-        Shell->SetHiddenInGame(Insert < .1 || Insert > .9);
+        Shell->SetHiddenInGame(Insert < .06 || Insert > .88);
         const FTransform Gun = Shotgun->GetRelativeTransform();
         // The hand and its shell wait where the port will be, while the gun still rolls.
         const FTransform Rolled(FRotator(RolledAngles.X, RolledAngles.Y, RolledAngles.Z), RolledHold);
-        const FVector Low(-11, 16, -1), Port(-11, 0, -1.2), Tube(14, 0, 2.475);
+        const FVector Low(-15.6, 16.5, -1.5), Port(-11, 0, -1.2), Tube(14, 0, 2.475);
         Shell->SetRelativeTransform(FTransform(FRotator(30 - 16 * Rise - 14 * Push, 0, 0),
             FMath::Lerp(Low, Port, Rise) + Push * Tube, FVector(1. - .1 * Push)) * Rolled.GetRelativeTransform(Gun));
         // The spent hull leaves by the port on the right and drops out of view.
@@ -388,40 +397,40 @@ void AZombPlayer::Tick(float DeltaSeconds)
             FRotator(-500 * Air, -700 * Air, 0));
 
         FHandPose Right = RightHand->Grip(Zomb::ShotgunRGrip, Gun,
-            FMath::Lerp(FMath::Lerp(FVector(-14, 26, -18), FVector(-8, 18, -18), AimAlpha), FVector(0, 32, -40), Tilt));
+            FMath::Lerp(FMath::Lerp(FVector(4, 26, -26), FVector(10, 20, -24), AimAlpha), FVector(4, 26, -28), Tilt));
         Right.Bend[Zomb::TriggerJoint] += 10 * Pull;
         RightHand->Hold(Right);
         // The left hand brings each shell up to the port, starts it into the tube and goes back for the next.
         const double Start = FMath::Min(Push, .3);
-        const double Away = FMath::SmoothStep(.66, 1., Insert);
+        const double Away = FMath::SmoothStep(.62, .95, Insert);
         const FTransform Held(FRotator(FMath::Lerp(30 - 16 * Rise - 14 * Start, 30., Away), 0, 0),
             FMath::Lerp(FMath::Lerp(Low, Port, Rise) + Start * Tube, Low, Away));
         LeftHand->Hold(UZombHand::Blend(
             LeftHand->Grip(Zomb::PumpLGrip, Pump->GetRelativeTransform() * Gun,
-                FMath::Lerp(FVector(13, -14, -24), FVector(20, -22, -20), AimAlpha)),
-            LeftHand->Grip(Zomb::ShellLGrip, Held * Rolled, FVector(0, -18, -30)),
+                FMath::Lerp(FVector(22, -14, -28), FVector(28, -22, -22), AimAlpha)),
+            LeftHand->Grip(Zomb::ShellLGrip, Held * Rolled, FVector(8, -22, -28)),
             FMath::SmoothStep(0., .6, double(LoadAlpha))));
     }
     else
         LoadAlpha = 0;
     if (Axe->IsVisible())
     {
-        // The cutting edge reaches the centre of the sweep at 175 ms. A hit
+        // At rest it lies across the body with both hands in view. The cutting edge reaches the centre of the sweep at 175 ms. A hit
         // checks the head there, while a miss carries it past the target.
         const double Time = Mode->SwingSeconds();
         const double Windup = FMath::SmoothStep(0., .065, Time) - FMath::SmoothStep(.065, .175, Time);
         const double Strike = FMath::SmoothStep(.055, .175, Time) - FMath::SmoothStep(.30, .76, Time);
         const double Follow = FMath::SmoothStep(.175, .29, Time) - FMath::SmoothStep(.29, .58, Time);
         const double Finish = Mode->AxeHit() ? -.18 * Follow : Follow;
-        const FVector Grip = FVector(45, 23, -30) + Windup * FVector(1, -1, 8)
-            + Strike * FVector(17, -17, 28) + Finish * FVector(-4, -12, -10);
-        const FRotator Pose(-11 + 14 * Windup - 49 * Strike - 21 * Finish,
-            -24 + 13 * Windup + 15 * Strike - 14 * Finish, 10 + 6 * Windup - 10 * Strike);
+        const FVector Grip = FVector(46, 8, -11) + Windup * FVector(1, -1, 8)
+            + Strike * FVector(16, -2, 9) + Finish * FVector(-4, -12, -10);
+        const FRotator Pose(-12 + 14 * Windup - 48 * Strike - 21 * Finish,
+            -22 + 13 * Windup + 13 * Strike - 14 * Finish, 52 + 6 * Windup - 52 * Strike);
         Axe->SetRelativeLocationAndRotation(Grip, Pose);
         // The wrists straighten as the arms reach out.
         const FTransform Tool(Pose, Grip);
-        const FVector RightElbow = FMath::Lerp(FVector(20, 30, -46), FVector(35, 18, -14), Strike);
-        const FVector LeftElbow = FMath::Lerp(FVector(16, 6, -56), FVector(20, -8, -16), Strike);
+        const FVector RightElbow = FMath::Lerp(FVector(16, 34, -34), FVector(35, 18, -14), Strike);
+        const FVector LeftElbow = FMath::Lerp(FVector(16, -20, -38), FVector(20, -8, -16), Strike);
         RightHand->Hold(UZombHand::Blend(RightHand->Grip(Zomb::AxeRGrip, Tool, RightElbow),
             RightHand->Grip(Zomb::AxeRStrikeGrip, Tool, RightElbow), Strike));
         LeftHand->Hold(UZombHand::Blend(LeftHand->Grip(Zomb::AxeLGrip, Tool, LeftElbow),

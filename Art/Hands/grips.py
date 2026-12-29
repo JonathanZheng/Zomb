@@ -205,11 +205,13 @@ board_edge.tag = True  # solve() passes the vertex numbers too
 
 
 def board():
-    H = axes((0.95, -0.24, -0.16), (0.16, 0.0, 0.98)), np.array([-5.1, 1.9, 2.9])
-    pose = dict(thumb=[10, 10, 0, 5, 10], index=[66, 0, 20, 8], middle=[66, 0, 20, 8], ring=[60, 0, 20, 8], little=[52, 0, 20, 8])
+    """One hand over the top edge."""
+    H = axes((0.95, -0.24, 0.10), (-0.10, 0, 0.95)), np.array([-6.0, 1.9, 1.8])
+    pose = dict(thumb=[20, 0, 15, 20, 10], index=[62, 0, 45, 25], middle=[62, 0, 45, 25], ring=[55, 0, 45, 25], little=[45, 0, 40, 25])
     touch = {
-        "palm": (-0.03, 1.0),
-        "index3": (-0.05, 1.6),
+        "palm": (-0.03, 2.0),
+        "index2": (-0.03, 1.0),
+        "index3": (-0.05, 2.0),
         "middle3": (-0.05, 1.6),
         "ring3": (-0.05, 1.6),
         "little3": (-0.05, 1.4),
@@ -217,14 +219,36 @@ def board():
         "thumb3": (-0.05, 1.7),
     }
     pull = [
-        ("thumb3", np.array([-2.3, -2.6, -2.8]), 1.0),
-        ("thumb2", np.array([-2.6, -1.6, -0.6]), 0.5),
-        ("index2", np.array([2.35, -2.8, -3.0]), 1.0),
-        ("middle2", np.array([2.35, -0.9, -3.3]), 1.0),
-        ("ring2", np.array([2.3, 1.0, -3.0]), 1.0),
-        ("little2", np.array([2.2, 2.7, -2.2]), 0.8),
+        ("thumb3", np.array([-2.3, -3.2, -3.0]), 0.6),
+        ("thumb2", np.array([-2.7, -2.2, -1.2]), 0.3),
+        ("index3", np.array([2.2, -2.2, -4.0]), 0.6),
+        ("index2", np.array([2.6, -2.2, -1.6]), 0.8),
+        ("middle2", np.array([2.6, -0.3, -1.8]), 0.8),
+        ("ring2", np.array([2.5, 1.5, -1.6]), 0.8),
+        ("little2", np.array([2.3, 3.2, -1.2]), 0.6),
     ]
-    keep("Board", solve(board_edge, H, pose, touch, pull=pull, wH=(3.0, 3.0), iters=25))
+    g = keep("Board", solve(board_edge, H, pose, touch, pull=pull, wH=(6.0, 3.0), iters=30))
+    g["pose"]["thumb"][2:4] = -8, -5  # The solver bends the tip back, which looks strained.
+
+
+def board_under():
+    """The other hand carries the bottom edge in its palm with the thumb up the near face. Solved upside down, then turned over."""
+    H = axes((0.93, 0.25, -0.25), (0.25, 0, 1)), np.array([-7.0, -1.0, 4.0])
+    pose = dict(thumb=[0, 20, 0, -10, 0], index=[40, 0, 35, 18], middle=[42, 0, 38, 20], ring=[40, 0, 38, 20], little=[34, 0, 36, 20])
+    touch = {
+        "palm": (-0.03, 3.0),
+        "index3": (-0.05, 1.6),
+        "middle3": (-0.05, 1.6),
+        "ring3": (-0.05, 1.6),
+        "little3": (-0.05, 1.4),
+        "thumb2": (-0.02, 1.0),
+        "thumb3": (-0.05, 1.7),
+    }
+    pull = [("thumb3", np.array([-2.4, -3.5, -2.6]), 1.2)]
+    g = solve(board_edge, H, pose, touch, pull=pull, wH=(3.0, 3.0), iters=25)
+    g["pose"]["thumb"][2:4] = -7, 0
+    over = np.diag([1.0, -1, -1])
+    keep("BoardUnder", dict(g, R=over @ g["R"], t=over @ g["t"] + [0, 0, -10.8]))
 
 
 def number(x):
@@ -274,6 +298,6 @@ def header():
     return "\n".join(out + ["}", ""])
 
 
-for fit in (pistol, magazine, shotgun, pump, shell, axe, board):
+for fit in (pistol, magazine, shotgun, pump, shell, axe, board, board_under):
     fit()
 open(sys.argv[1], "w").write(header())

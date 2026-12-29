@@ -6,6 +6,7 @@
 #include "CollisionShape.h"
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
+#include "Camera/CameraComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/PoseableMeshComponent.h"
@@ -1566,8 +1567,8 @@ public:
         case 2:
             Test.TestTrue(TEXT("Aim shotgun"), State.HasShotgun && Player->AimFraction() == 1);
             Test.TestTrue(TEXT("Shotgun bead sits on the shot axis"), BeadInView(*Player).IsNearlyZero(.05));
-            Touches(*Player, TEXT("RightHand"), TEXT("index3"), TEXT("ShotgunTrigger"));
-            Touches(*Player, TEXT("LeftHand"), TEXT("middle3"), TEXT("ShotgunPump"));
+            Touches(*Player, TEXT("RightHand"), {TEXT("index3")}, TEXT("ShotgunTrigger"));
+            Touches(*Player, TEXT("LeftHand"), {TEXT("middle3"), TEXT("thumb3")}, TEXT("ShotgunPump"));
             Mode->Use();
             break;
         case 3:
@@ -1575,8 +1576,9 @@ public:
             break;
         case 4:
             Test.TestTrue(TEXT("Plank lowers sights"), State.CarriedPlank >= 0 && Player->AimFraction() == 0);
-            Touches(*Player, TEXT("RightHand"), TEXT("middle3"), TEXT("OakBoard"));
-            Touches(*Player, TEXT("LeftHand"), TEXT("middle3"), TEXT("OakBoard"));
+            // Straight fingers lie along the flat of the board, so their joints are further from it.
+            Touches(*Player, TEXT("RightHand"), {TEXT("middle3"), TEXT("thumb3")}, TEXT("OakBoard"), 1.7);
+            Touches(*Player, TEXT("LeftHand"), {TEXT("middle3"), TEXT("thumb3")}, TEXT("OakBoard"), 1.7);
             Tap(Controller, EKeys::SpaceBar);
             Next = GetCurrentRunTime() + .45;
             break;
@@ -1589,8 +1591,8 @@ public:
             break;
         case 6:
             Test.TestEqual(TEXT("Axe ignores aim"), Player->AimFraction(), 0.f);
-            Touches(*Player, TEXT("RightHand"), TEXT("middle3"), TEXT("WoodenAxe"));
-            Touches(*Player, TEXT("LeftHand"), TEXT("middle3"), TEXT("WoodenAxe"));
+            Touches(*Player, TEXT("RightHand"), {TEXT("middle3"), TEXT("thumb3")}, TEXT("WoodenAxe"));
+            Touches(*Player, TEXT("LeftHand"), {TEXT("middle3"), TEXT("thumb3")}, TEXT("WoodenAxe"));
             Mode->EquipPistol();
             Player->SetActorLocation({300, 0, 91});
             Controller.SetControlRotation(FRotator::ZeroRotator);
@@ -1642,7 +1644,7 @@ public:
             break;
         case 12:
             Test.TestEqual(TEXT("Pistol fires on sight axis"), Player->SpreadDegrees(), 0.);
-            Touches(*Player, TEXT("RightHand"), TEXT("index3"), TEXT("PistolTrigger"));
+            Touches(*Player, TEXT("RightHand"), {TEXT("index3")}, TEXT("PistolTrigger"));
             Mode->Attack();
             Test.TestEqual(TEXT("Sighted headshot"), State.Walkers[0].LastDamage, 50);
             break;
@@ -1651,7 +1653,7 @@ public:
             break;
         case 14:
             Test.TestTrue(TEXT("Reload lowers sights"), State.ReloadUntilUs > State.ElapsedUs && Player->AimFraction() == 0);
-            Touches(*Player, TEXT("LeftHand"), TEXT("index3"), TEXT("PistolMagazine"));
+            Touches(*Player, TEXT("LeftHand"), {TEXT("index3"), TEXT("thumb3")}, TEXT("PistolMagazine"));
             Mode->EquipShotgun();
             Player->SetActorLocation({962, 0, 90.15});
             Controller.SetControlRotation((FVector(1050, 0, 155) - Player->AimOrigin()).Rotation());
@@ -1699,16 +1701,34 @@ private:
         return CastChecked<USceneComponent>(Player.GetDefaultSubobjectByName(Name))->GetRelativeLocation();
     }
 
-    // The last joint of a finger is within a finger's width of the part it holds.
-    void Touches(AZombPlayer& Player, const TCHAR* Hand, FName Joint, const TCHAR* Part)
+    // The last joints of these fingers are a finger's thickness from the surface they hold, and a 16:9 view shows them.
+    void Touches(AZombPlayer& Player, const TCHAR* Hand, std::initializer_list<FName> Joints, const TCHAR* Part, double Reach = 1)
     {
         auto* Holder = CastChecked<UPoseableMeshComponent>(Player.GetDefaultSubobjectByName(Hand));
         const auto* Held = CastChecked<UStaticMeshComponent>(Player.GetDefaultSubobjectByName(Part));
-        const FVector Knuckle = Held->GetComponentTransform().InverseTransformPosition(
-            Holder->GetBoneLocationByName(Joint, EBoneSpaces::WorldSpace));
-        const double Gap = FMath::Sqrt(Held->GetStaticMesh()->GetBoundingBox().ComputeSquaredDistanceToPoint(Knuckle));
-        Test.TestTrue(FString::Printf(TEXT("%s holds %s, gap %.1f cm"), Hand, Part, Gap),
-            Held->IsVisible() && Holder->IsVisible() && Gap < 2.5);
+        const auto* Camera = Player.FindComponentByClass<UCameraComponent>();
+        const FTransform& Place = Held->GetComponentTransform();
+        for (const FName Joint : Joints)
+        {
+            const FVector Knuckle = Holder->GetBoneLocationByName(Joint, EBoneSpaces::WorldSpace);
+            const FVector Eye = Camera->GetComponentTransform().InverseTransformPosition(Knuckle);
+            const double Edge = Eye.X * FMath::Tan(FMath::DegreesToRadians(Camera->FieldOfView / 2));
+            double Gap = 0;
+#if WITH_EDITOR // Cooked meshes do not keep their vertices in memory.
+            const auto& Mesh = Held->GetStaticMesh()->GetRenderData()->LODResources[0];
+            const auto& Points = Mesh.VertexBuffers.PositionVertexBuffer;
+            const FIndexArrayView Corners = Mesh.IndexBuffer.GetArrayView();
+            const auto Corner = [&](int32 I) { return Place.TransformPosition(FVector(Points.VertexPosition(Corners[I]))); };
+            Gap = MAX_dbl;
+            for (int32 I = 0; I < Corners.Num(); I += 3)
+                Gap = FMath::Min(Gap, FVector::Dist(Knuckle,
+                    FMath::ClosestPointOnTriangleToPoint(Knuckle, Corner(I), Corner(I + 1), Corner(I + 2))));
+#endif
+            Test.TestTrue(FString::Printf(TEXT("%s %s holds %s, gap %.2f cm"), Hand, *Joint.ToString(), Part, Gap),
+                Held->IsVisible() && Holder->IsVisible() && Gap < Reach);
+            Test.TestTrue(FString::Printf(TEXT("%s %s is in view at %s"), Hand, *Joint.ToString(), *Eye.ToString()),
+                FMath::Abs(Eye.Y) < Edge && FMath::Abs(Eye.Z) < Edge * 9 / 16);
+        }
     }
 
     // How far right and up of the view axis the top of the front bead is, in centimetres.

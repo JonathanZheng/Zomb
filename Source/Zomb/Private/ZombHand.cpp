@@ -17,6 +17,10 @@ FTransform Hinge(FVector Joint, const FQuat& Turn)
 {
     return FTransform(Turn, Joint - Turn.RotateVector(Joint));
 }
+
+constexpr const TCHAR* Fingers[] = {TEXT("thumb"), TEXT("index"), TEXT("middle"), TEXT("ring"), TEXT("little")};
+// Each finger joint has a turn and a half turn, then come these three.
+enum { Forearm = 30, UpperArm, HalfHand, TurnCount };
 }
 
 UZombHand::UZombHand()
@@ -49,17 +53,33 @@ FHandPose UZombHand::Blend(const FHandPose& From, const FHandPose& To, double Al
     return Pose;
 }
 
+void UZombHand::Learn()
+{
+    const FReferenceSkeleton& Bones = GetSkinnedAsset()->GetRefSkeleton();
+    FAnimationRuntime::FillUpComponentSpaceTransforms(Bones, Bones.GetRefBonePose(), Rest);
+    TurnOf.Init(INDEX_NONE, Rest.Num());
+    for (int32 Finger = 0; Finger < 5; ++Finger)
+        for (int32 I = 0; I < 3; ++I)
+        {
+            const FString Name = FString::Printf(TEXT("%s%d"), Fingers[Finger], I + 1);
+            Joints[Finger][I] = Bones.FindBoneIndex(FName(Name));
+            TurnOf[Joints[Finger][I]] = Finger * 6 + I * 2;
+            TurnOf[Bones.FindBoneIndex(FName(Name + TEXT("h")))] = Finger * 6 + I * 2 + 1;
+        }
+    TurnOf[Bones.FindBoneIndex(TEXT("forearm"))] = Forearm;
+    TurnOf[Bones.FindBoneIndex(TEXT("upperarm"))] = UpperArm;
+    TurnOf[Bones.FindBoneIndex(TEXT("handh"))] = HalfHand;
+}
+
 void UZombHand::Hold(const FHandPose& Pose)
 {
     if (!GetSkinnedAsset() || BoneSpaceTransforms.IsEmpty())
         return;
+    if (Rest.IsEmpty())
+        Learn();
 
     // Turns of each bone away from the scan, worked out as a right hand.
-    TMap<FName, FTransform> Turns;
-    const FReferenceSkeleton& Bones = GetSkinnedAsset()->GetRefSkeleton();
-    TArray<FTransform> Rest;
-    FAnimationRuntime::FillUpComponentSpaceTransforms(Bones, Bones.GetRefBonePose(), Rest);
-    static const TCHAR* Fingers[] = {TEXT("thumb"), TEXT("index"), TEXT("middle"), TEXT("ring"), TEXT("little")};
+    FTransform Turns[TurnCount];
     int32 Next = 0;
     for (int32 Finger = 0; Finger < 5; ++Finger)
     {
@@ -68,8 +88,7 @@ void UZombHand::Hold(const FHandPose& Pose)
         FTransform Parent;
         for (int32 I = 0; I < 3; ++I)
         {
-            const FName Name(FString::Printf(TEXT("%s%d"), Fingers[Finger], I + 1));
-            FVector Joint = Rest[Bones.FindBoneIndex(Name)].GetLocation();
+            FVector Joint = Rest[Joints[Finger][I]].GetLocation();
             if (bLeft)
                 Joint.Y *= -1;
             FQuat Turn(Zomb::HandFlex[Finger][I], FMath::DegreesToRadians(Bend[I ? I + 1 : 0]));
@@ -80,26 +99,25 @@ void UZombHand::Hold(const FHandPose& Pose)
                     Turn *= FQuat(Zomb::ThumbAxis, FMath::DegreesToRadians(Bend[4]));
             }
             // The half turned bone keeps the bent joint from collapsing.
-            Turns.Add(FName(Name.ToString() + TEXT("h")),
-                Hinge(Joint, FQuat::Slerp(FQuat::Identity, Turn, .5)) * Parent);
+            Turns[Finger * 6 + I * 2 + 1] = Hinge(Joint, FQuat::Slerp(FQuat::Identity, Turn, .5)) * Parent;
             Parent = Hinge(Joint, Turn) * Parent;
-            Turns.Add(Name, Parent);
+            Turns[Finger * 6 + I * 2] = Parent;
         }
     }
     const FQuat Arm = FQuat::FindBetweenVectors(Zomb::HandElbow, Pose.Wrist.InverseTransformPosition(Pose.Elbow));
-    Turns.Add(TEXT("forearm"), FTransform(Arm));
+    Turns[Forearm] = FTransform(Arm);
     // The upper arm runs on to the shoulder, so a long reach never shows an open sleeve.
     const FVector Shoulder = Arm.UnrotateVector(Pose.Wrist.InverseTransformPosition(FVector(-4, 19, -24)));
-    Turns.Add(TEXT("upperarm"), Hinge(Zomb::HandElbow,
-        FQuat::FindBetweenVectors(Zomb::HandElbow, Shoulder - Zomb::HandElbow)) * FTransform(Arm));
-    Turns.Add(TEXT("handh"), FTransform(FQuat::Slerp(FQuat::Identity, Arm, .5)));
+    Turns[UpperArm] = Hinge(Zomb::HandElbow,
+        FQuat::FindBetweenVectors(Zomb::HandElbow, Shoulder - Zomb::HandElbow)) * FTransform(Arm);
+    Turns[HalfHand] = FTransform(FQuat::Slerp(FQuat::Identity, Arm, .5));
 
-    TArray<FTransform> Posed;
+    const FReferenceSkeleton& Bones = GetSkinnedAsset()->GetRefSkeleton();
+    TArray<FTransform, TInlineAllocator<48>> Posed;
     Posed.SetNum(Rest.Num());
     for (int32 I = 0; I < Rest.Num(); ++I)
     {
-        const FTransform* Turn = Turns.Find(Bones.GetBoneName(I));
-        const FTransform Move = (Turn ? *Turn : FTransform::Identity) * Pose.Wrist;
+        const FTransform Move = (TurnOf[I] < 0 ? FTransform::Identity : Turns[TurnOf[I]]) * Pose.Wrist;
         Posed[I] = Rest[I] * (bLeft ? Flip(Move) : Move);
         const int32 Parent = Bones.GetParentIndex(I);
         BoneSpaceTransforms[I] = Parent < 0 ? Posed[I] : Posed[I].GetRelativeTransform(Posed[Parent]);

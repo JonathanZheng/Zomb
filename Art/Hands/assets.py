@@ -27,6 +27,30 @@ def solid(seed, s, pos):
     return map_coordinates(n, np.moveaxis(pos / (s / 1.6), -1, 0), order=1, mode="grid-wrap").astype(np.float32)
 
 
+# nail plates seen from above: middle (along the finger from its tip, across), half length and half width in cm
+NAILS = dict(
+    thumb=(-0.26, -0.04, 0.54, 0.59),
+    index=(-0.30, 0.02, 0.58, 0.57),
+    middle=(-0.27, -0.02, 0.55, 0.58),
+    ring=(-0.24, -0.03, 0.52, 0.51),
+    little=(-0.20, -0.13, 0.48, 0.47),
+)
+
+
+def nails(pos, nrm):
+    """how far out each texel is from the middle of its nail, 1 at the rim, and how far toward the free edge"""
+    out, ahead = np.full((T, T), 9.0), np.zeros((T, T))
+    for k, (s0, t0, a, b) in NAILS.items():
+        d, ax = u(rig.J[k][3] - rig.J[k][2]), rig.AX[k][2]
+        up = np.cross(d, ax)
+        q = pos - rig.J[k][3]
+        s, t = (q @ d - s0) / a, (q @ ax - t0) / b
+        r = (np.abs(s) ** 2.6 + np.abs(t) ** 2.6) ** (1 / 2.6)
+        near = (r < out) & (nrm @ up > 0.1) & (np.abs(q @ up) < 1.5)
+        out[near], ahead[near] = r[near], s[near]
+    return out, ahead
+
+
 def skin():
     bc = np.load("src/bc_lin.npy")
     uv = np.load("src/atlas.npz")["uv"]
@@ -52,13 +76,15 @@ def skin():
     fingers = (step(9.0, 6.0, tip))[..., None]
     bc = bc * (1 + (np.array([0.90, 0.985, 1.05]) - 1) * fingers * dorsal)
     # an outdoor tan, darker than the studio light of the scan
-    bc = bc * np.array([0.77, 0.80, 0.82])
-    # nail plate: pale, bluish and smooth near the tips of the backs
+    bc = bc * np.array([0.83, 0.86, 0.88])
     lum = bc @ np.array([0.07, 0.72, 0.21])
     hp = lum - gf(lum, 9)
-    lowsat = bc[..., 2] / np.maximum(bc[..., 0], 1e-3)
-    white = step(1.75, 1.35, lowsat) * step(1.15, 0.75, tip) * step(0.17, 0.25, lum)
-    crease = step(0.004, 0.028, -hp) * step(-0.2, 0.1, pos[..., 0] + 3)
+    rim, ahead = nails(pos, nrm)
+    plate = step(1.05, 0.95, rim)
+    bc = bc * (1 + (np.array([0.88, 0.97, 1.05]) - 1) * plate[..., None])  # blood under the nail
+    crease = step(0.004, 0.028, -hp) * step(-0.2, 0.1, pos[..., 0] + 3) * (1 - 0.5 * step(1.4, 1.1, rim)) * (1 - plate)
+    # dirt keeps to the line under the free edge and to the fold around the nail
+    dirt = 0.62 * np.exp(-(((rim - 0.87) / 0.045) ** 2)) * step(0.15, 0.6, ahead) + 0.34 * np.exp(-(((rim - 1.03) / 0.06) ** 2))
     detail = solid(9, 0.03, pos)
     out = {}
     for side, seed in (("Right", 20), ("Left", 60)):
@@ -68,11 +94,11 @@ def skin():
         rub = np.zeros((T, T))
         k = np.clip(crease * (0.45 + 0.25 * a), 0, 0.75)
         rub = np.maximum(rub, k)
-        rub = np.maximum(rub, white * np.clip(0.46 + 0.18 * a, 0, 0.75))  # under the nails
         edge = step(0.1, 2.1, a) * 0.26 * (0.6 + 0.4 * step(-1, 1, detail))
         rub = np.maximum(rub, edge)  # smears
         contact = step(0.3, -0.4, nrm[..., 2]) * step(-0.5, 2.0, a + 0.35) * 0.26
-        rub = np.maximum(rub, contact)  # palm and pads
+        rub = np.maximum(rub, contact) * (1 - 0.8 * plate)  # palm and pads, while the nail itself wipes clean
+        rub = np.maximum(rub, dirt * np.clip(0.75 + 0.35 * a, 0.2, 1.15))
         c = c * (1 - rub[..., None]) + grime * rub[..., None]
         # knuckles run redder on the working hand; veins cooler on the other
         kn = np.zeros((T, T))
@@ -113,14 +139,20 @@ def skin():
         out[side] = (c, rub)
         cv2.imwrite(f"{O}T_HandSkin{side}_BC.png", srgb(c))
     # shared maps: occlusion, roughness, how much light passes through
-    R = 0.50 + (rough - gf(rough, 30)) * 1.2 + (solid(5, 0.28, pos) * 0.03)
-    R = R - 0.10 * step(1.0, 0.6, tip) * step(1.6, 1.35, lowsat) - 0.05 * step(0.2, -0.4, nrm[..., 2])
-    R = np.clip(R, 0.27, 0.8)
+    pores = solid(9, 0.03, pos) + 0.7 * solid(11, 0.06, pos)
+    R = 0.60 + (rough - gf(rough, 30)) * 1.4 + solid(5, 0.28, pos) * 0.035 + pores * 0.02
+    R = R - 0.20 * plate - 0.05 * step(0.2, -0.4, nrm[..., 2])
+    R = np.clip(R, 0.34, 0.85)
     A = np.clip(1 - (1 - ao) * 0.45 - crease * 0.35, 0, 1)
     thin = np.clip(0.35 + 0.65 * step(4.0, 0.5, tip), 0, 1)
     cv2.imwrite(O + "T_HandSkin_M.png", (np.stack([thin, R, A], -1) * 255 + 0.5).astype(np.uint8))
     n = N / 127.5 - 1
-    n[..., 1:] *= 1.25
+    n[..., 1:] *= 1.5
+    # pores and fine creases, too small for the scan's own normals, break up the shine
+    size = np.linalg.norm(np.gradient(pos, axis=1), axis=-1).clip(0.004, 0.03)  # cm in one texel
+    bump = (np.clip(hp, -0.05, 0.05) * 0.09 + pores * 0.0011) * (1 - 0.85 * plate)
+    slope = np.clip(-np.stack([np.gradient(bump, axis=0), np.gradient(bump, axis=1)], -1) / size[..., None], -0.45, 0.45)
+    n[..., 1:] += slope
     n /= np.linalg.norm(n, axis=-1, keepdims=True)
     cv2.imwrite(O + "T_HandSkin_N.png", np.clip(n * 127.5 + 127.5 + 0.5, 0, 255).astype(np.uint8))
 

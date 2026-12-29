@@ -28,5 +28,10 @@ public:
     void Hold(const FHandPose& Pose);
 
 private:
+    void Learn();
+
     bool bLeft = false;
+    TArray<FTransform> Rest; // Component space, as scanned.
+    TArray<int32> TurnOf; // Which turn moves each bone, or none.
+    int32 Joints[5][3];
 };

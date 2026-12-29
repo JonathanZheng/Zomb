@@ -67,13 +67,13 @@ put(
     settings,
     enable_burley=True,
     enable_mean_free_path=True,
-    mean_free_path_distance=0.085,
+    mean_free_path_distance=0.06,
     world_unit_scale=0.10,
     surface_albedo=u.LinearColor(0.62, 0.38, 0.28, 1),
     mean_free_path_color=u.LinearColor(1.0, 0.42, 0.26, 1),
     tint=u.LinearColor(1, 1, 1, 1),
-    roughness0=0.85,
-    roughness1=1.25,
+    roughness0=0.95,
+    roughness1=1.35,
     lobe_mix=0.80,
 )
 put(profile, settings=settings)
@@ -115,7 +115,7 @@ give(masks, "G", "ROUGHNESS")
 scatter = node("LinearInterpolate", const_a=0.55, const_b=1.0)
 link(masks, "B", scatter, "Alpha")
 give(scatter, "", "OPACITY")
-give(node("Constant", r=0.38), "", "SPECULAR")
+give(node("Constant", r=0.34), "", "SPECULAR")
 lib.recompile_material(skin)
 assert assets.save_loaded_asset(skin, False)
 

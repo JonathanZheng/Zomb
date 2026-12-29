@@ -28,10 +28,10 @@ struct CathedralBuilder
 
     // Opposite corners, in either order, keep the east and west reveals
     // identical. All collision except the four ramp slabs is axis aligned.
-    void Mass(Surface Kind, Point A, Point B)
+    void Mass(Surface Kind, Point A, Point B, double PlayerFenceTop = 0)
     {
         Plan.Blocks.push_back({{(A.X + B.X) / 2, (A.Y + B.Y) / 2, (A.Z + B.Z) / 2},
-                               {std::abs(A.X - B.X), std::abs(A.Y - B.Y), std::abs(A.Z - B.Z)}, Kind});
+                               {std::abs(A.X - B.X), std::abs(A.Y - B.Y), std::abs(A.Z - B.Z)}, Kind, 0, 0, 0, true, PlayerFenceTop});
     }
 
     void Detail(Surface Kind, Point Center, Point Size)
@@ -197,6 +197,9 @@ struct CathedralBuilder
         Sconce({X, 571, 190}, Inward, LampKind::Work);
         Detail(Surface::Iron, {X + Inward * 4, Y, 150}, {8, 158, 94});
         const double Face = X + Inward * 12;
+        // Each cache has a hooded lamp for outages.
+        Detail(Surface::Iron, {X + Inward * 32, Y, 304}, {64, 70, 8});
+        Detail(Surface::Lantern, {X + Inward * 44, Y, 296}, {24, 44, 8});
         if (West)
         {
             // The cathedral actor hangs the shotgun here, since it can be taken.
@@ -207,8 +210,6 @@ struct CathedralBuilder
             Detail(Surface::Trim, {Face, Y, 150}, {8, 108, 78});
             Detail(Surface::Iron, {Face + Inward * 6, Y, 150}, {6, 22, 62});
             // The cathedral actor moves the breaker handle with the power.
-            Detail(Surface::Iron, {X + Inward * 32, Y, 304}, {64, 70, 8});
-            Detail(Surface::Lantern, {X + Inward * 44, Y, 296}, {24, 44, 8});
         }
     }
 
@@ -273,14 +274,14 @@ struct CathedralBuilder
             Mass(Surface::Trim, {X - 36, 426, 0}, {X + 36, 480, 840});
             for (double Side : {-1.0, 1.0})
             {
-                Mass(Surface::Trim, {X - 48, 410 * Side, 0}, {X + 48, 480 * Side, 106});
+                Mass(Surface::Trim, {X - 48, 410 * Side, 0}, {X + 48, 480 * Side, 106}, 840);
                 Detail(Surface::Trim, {X, 448 * Side, 822}, {110, 86, 32});
             }
         }
 
         // The deep centre bay shields the return route. The outer bays keep
         // sight of each cache sign without creating a third ground crossing.
-        Mass(Surface::Wall, {600, 480, 0}, {1800, 514, 112});
+        Mass(Surface::Wall, {600, 480, 0}, {1800, 514, 112}, 460);
         Mass(Surface::Wall, {1040, 480, 112}, {1360, 514, 460});
         Mass(Surface::Trim, {600, 480, 378}, {1040, 514, 460});
         Mass(Surface::Trim, {1360, 480, 378}, {1800, 514, 460});
@@ -341,7 +342,7 @@ struct CathedralBuilder
 
         // The east screen has actual openings, with a pale recess behind it.
         Detail(Surface::Window, {2086, 954, 702}, {452, 12, 310});
-        Mass(Surface::Trim, {1848, 866, Gallery}, {2324, 908, 576});
+        Mass(Surface::Trim, {1848, 866, Gallery}, {2324, 908, 576}, 822);
         Mass(Surface::Trim, {1848, 866, 822}, {2324, 908, 866});
         Mass(Surface::Trim, {2324, 866, Gallery}, {Length, 960, 866});
         for (int I = 0; I <= 5; ++I)

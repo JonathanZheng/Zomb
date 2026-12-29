@@ -19,10 +19,14 @@ public:
     void SetupPlayerInputComponent(UInputComponent* Input) override;
     void Tick(float DeltaSeconds) override;
     FVector Feet() const;
+    FVector PursuitFeet() const;
     FVector AimOrigin() const;
     FVector Muzzle() const;
+    float AimFraction() const { return AimAlpha; }
+    float LookScale() const;
+    double SpreadDegrees() const;
     bool Sprinting() const;
-    void StopInput();
+    void StopInput(bool bPause = false);
 
 private:
     void Forward(float Value);
@@ -32,6 +36,13 @@ private:
     void StartSprint() { bSprint = true; }
     void EndSprint() { bSprint = false; }
 
+    void StartJump();
+    void StartAim();
+    void EndAim() { bAimHeld = false; }
+
+    bool AimingWeapon() const;
+    bool bAimHeld = false;
+    float AimAlpha = 0.f;
     bool bSprint = false;
     UPROPERTY()
     TObjectPtr<AZombGameMode> Mode;

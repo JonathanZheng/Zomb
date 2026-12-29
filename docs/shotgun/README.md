@@ -41,7 +41,7 @@ The changes run from 0.23 ms faster to 0.11 ms slower. Repeating the same hip vi
 
 ## Limits
 
-- There are no hands yet.
+- These captures were made before the [hands](../hands/README.md) were added.
 - The gun is drawn at 0.36 scale to stay inside the player's capsule. Closed doors and a flat wall were checked, not every corner. The views were also checked at 4:3 and 21:9.
 - The flat side of the receiver catches a lamp for a frame or two as the gun rolls back from loading.
 - The shell narrows by a tenth as it enters the tube, because the model's rim is 2 mm wider than the bore.

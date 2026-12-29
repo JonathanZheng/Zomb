@@ -359,9 +359,10 @@ void AZombPlayer::Tick(float DeltaSeconds)
         const FVector Hold = FMath::Lerp(FVector(28, 14, -16), FVector(33.65, 0, -10.3), AimAlpha);
         const FVector Angles = FMath::Lerp(FVector(1, -4, 0), FVector(5.54, 0, 0), AimAlpha); // Pitch, yaw, roll
         // To load, the gun rolls over until the port underneath faces the eye.
-        const FVector Pose = FMath::Lerp(Angles, FVector(25, -22, 150), Tilt)
+        const FVector RolledAngles(25, -22, 150), RolledHold(36, 6, -8);
+        const FVector Pose = FMath::Lerp(Angles, RolledAngles, Tilt)
             + Recoil * FVector(7, 0, 0) + Work * FVector(3, 2, 8);
-        Shotgun->SetRelativeLocationAndRotation(FMath::Lerp(Hold, FVector(36, 6, -8), Tilt)
+        Shotgun->SetRelativeLocationAndRotation(FMath::Lerp(Hold, RolledHold, Tilt)
             + Recoil * FVector(-5, 0, 0) + Work * FVector(-1, -1, 1), FRotator(Pose.X, Pose.Y, Pose.Z));
         Pump->SetRelativeLocation({-7.05 * Back, 0, 0}); // The bolt rides on the same bars.
         const double Rise = FMath::SmoothStep(.12, .50, Insert);
@@ -374,16 +375,18 @@ void AZombPlayer::Tick(float DeltaSeconds)
         // From below the view to the loading port, then forward into the tube. The rim is
         // 2 mm wider than the bore, so the shell narrows on the way in.
         Shell->SetHiddenInGame(Insert < .1 || Insert > .9);
-        Shell->SetRelativeLocationAndRotation(FMath::Lerp(FVector(-11, 16, -1), FVector(-11, 0, -1.2), Rise)
-            + Push * FVector(14, 0, 2.475), FRotator(30 - 16 * Rise - 14 * Push, 0, 0));
-        Shell->SetRelativeScale3D(FVector(1. - .1 * Push));
+        const FTransform Gun = Shotgun->GetRelativeTransform();
+        // The hand and its shell wait where the port will be, while the gun still rolls.
+        const FTransform Rolled(FRotator(RolledAngles.X, RolledAngles.Y, RolledAngles.Z), RolledHold);
+        const FVector Low(-11, 16, -1), Port(-11, 0, -1.2), Tube(14, 0, 2.475);
+        Shell->SetRelativeTransform(FTransform(FRotator(30 - 16 * Rise - 14 * Push, 0, 0),
+            FMath::Lerp(Low, Port, Rise) + Push * Tube, FVector(1. - .1 * Push)) * Rolled.GetRelativeTransform(Gun));
         // The spent hull leaves by the port on the right and drops out of view.
         const double Air = Shot - .40;
         Hull->SetHiddenInGame(Air < 0 || Air > .6);
         Hull->SetRelativeLocationAndRotation(FVector(-9 - 30 * Air, 190 * Air, 3.9 + 110 * Air - 490 * Air * Air),
             FRotator(-500 * Air, -700 * Air, 0));
 
-        const FTransform Gun = Shotgun->GetRelativeTransform();
         FHandPose Right = RightHand->Grip(Zomb::ShotgunRGrip, Gun,
             FMath::Lerp(FMath::Lerp(FVector(-14, 26, -18), FVector(-8, 18, -18), AimAlpha), FVector(0, 32, -40), Tilt));
         Right.Bend[Zomb::TriggerJoint] += 10 * Pull;
@@ -392,12 +395,11 @@ void AZombPlayer::Tick(float DeltaSeconds)
         const double Start = FMath::Min(Push, .3);
         const double Away = FMath::SmoothStep(.66, 1., Insert);
         const FTransform Held(FRotator(FMath::Lerp(30 - 16 * Rise - 14 * Start, 30., Away), 0, 0),
-            FMath::Lerp(FMath::Lerp(FVector(-11, 16, -1), FVector(-11, 0, -1.2), Rise)
-                + Start * FVector(14, 0, 2.475), FVector(-11, 16, -1), Away));
+            FMath::Lerp(FMath::Lerp(Low, Port, Rise) + Start * Tube, Low, Away));
         LeftHand->Hold(UZombHand::Blend(
             LeftHand->Grip(Zomb::PumpLGrip, Pump->GetRelativeTransform() * Gun,
-                FMath::Lerp(FVector(18, -14, -32), FVector(24, -15, -28), AimAlpha)),
-            LeftHand->Grip(Zomb::ShellLGrip, Held * Gun, FVector(0, -18, -30)),
+                FMath::Lerp(FVector(13, -14, -24), FVector(20, -22, -20), AimAlpha)),
+            LeftHand->Grip(Zomb::ShellLGrip, Held * Rolled, FVector(0, -18, -30)),
             FMath::SmoothStep(0., .6, double(LoadAlpha))));
     }
     else

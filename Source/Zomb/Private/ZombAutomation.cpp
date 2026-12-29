@@ -8,6 +8,7 @@
 #include "Components/BoxComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/PoseableMeshComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
@@ -1565,6 +1566,8 @@ public:
         case 2:
             Test.TestTrue(TEXT("Aim shotgun"), State.HasShotgun && Player->AimFraction() == 1);
             Test.TestTrue(TEXT("Shotgun bead sits on the shot axis"), BeadInView(*Player).IsNearlyZero(.05));
+            Touches(*Player, TEXT("RightHand"), TEXT("index3"), TEXT("ShotgunTrigger"));
+            Touches(*Player, TEXT("LeftHand"), TEXT("middle3"), TEXT("ShotgunPump"));
             Mode->Use();
             break;
         case 3:
@@ -1572,6 +1575,8 @@ public:
             break;
         case 4:
             Test.TestTrue(TEXT("Plank lowers sights"), State.CarriedPlank >= 0 && Player->AimFraction() == 0);
+            Touches(*Player, TEXT("RightHand"), TEXT("middle3"), TEXT("OakBoard"));
+            Touches(*Player, TEXT("LeftHand"), TEXT("middle3"), TEXT("OakBoard"));
             Tap(Controller, EKeys::SpaceBar);
             Next = GetCurrentRunTime() + .45;
             break;
@@ -1584,6 +1589,8 @@ public:
             break;
         case 6:
             Test.TestEqual(TEXT("Axe ignores aim"), Player->AimFraction(), 0.f);
+            Touches(*Player, TEXT("RightHand"), TEXT("middle3"), TEXT("WoodenAxe"));
+            Touches(*Player, TEXT("LeftHand"), TEXT("middle3"), TEXT("WoodenAxe"));
             Mode->EquipPistol();
             Player->SetActorLocation({300, 0, 91});
             Controller.SetControlRotation(FRotator::ZeroRotator);
@@ -1635,6 +1642,7 @@ public:
             break;
         case 12:
             Test.TestEqual(TEXT("Pistol fires on sight axis"), Player->SpreadDegrees(), 0.);
+            Touches(*Player, TEXT("RightHand"), TEXT("index3"), TEXT("PistolTrigger"));
             Mode->Attack();
             Test.TestEqual(TEXT("Sighted headshot"), State.Walkers[0].LastDamage, 50);
             break;
@@ -1643,6 +1651,7 @@ public:
             break;
         case 14:
             Test.TestTrue(TEXT("Reload lowers sights"), State.ReloadUntilUs > State.ElapsedUs && Player->AimFraction() == 0);
+            Touches(*Player, TEXT("LeftHand"), TEXT("index3"), TEXT("PistolMagazine"));
             Mode->EquipShotgun();
             Player->SetActorLocation({962, 0, 90.15});
             Controller.SetControlRotation((FVector(1050, 0, 155) - Player->AimOrigin()).Rotation());
@@ -1688,6 +1697,18 @@ private:
     static FVector Piece(AZombPlayer& Player, const TCHAR* Name)
     {
         return CastChecked<USceneComponent>(Player.GetDefaultSubobjectByName(Name))->GetRelativeLocation();
+    }
+
+    // The last joint of a finger is within a finger's width of the part it holds.
+    void Touches(AZombPlayer& Player, const TCHAR* Hand, FName Joint, const TCHAR* Part)
+    {
+        auto* Holder = CastChecked<UPoseableMeshComponent>(Player.GetDefaultSubobjectByName(Hand));
+        const auto* Held = CastChecked<UStaticMeshComponent>(Player.GetDefaultSubobjectByName(Part));
+        const FVector Knuckle = Held->GetComponentTransform().InverseTransformPosition(
+            Holder->GetBoneLocationByName(Joint, EBoneSpaces::WorldSpace));
+        const double Gap = FMath::Sqrt(Held->GetStaticMesh()->GetBoundingBox().ComputeSquaredDistanceToPoint(Knuckle));
+        Test.TestTrue(FString::Printf(TEXT("%s holds %s, gap %.1f cm"), Hand, Part, Gap),
+            Held->IsVisible() && Holder->IsVisible() && Gap < 2.5);
     }
 
     // How far right and up of the view axis the top of the front bead is, in centimetres.

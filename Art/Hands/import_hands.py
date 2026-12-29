@@ -1,4 +1,5 @@
 """Unreal Python commandlet. Build the hand assets in /Game/Hands. ZOMB_STAGE holds the FBX and PNG files."""
+
 import os
 from pathlib import Path
 
@@ -18,14 +19,24 @@ def put(obj, **props):
 
 
 def load(path):
-    task = put(u.AssetImportTask(), filename=str(path), destination_path=folder,
-               automated=True, replace_existing=True, save=False)
+    task = put(u.AssetImportTask(), filename=str(path), destination_path=folder, automated=True, replace_existing=True, save=False)
     if path.suffix == ".fbx":
-        options = put(u.FbxImportUI(), import_materials=False, import_textures=False, import_as_skeletal=True,
-                      import_mesh=True, import_animations=False, create_physics_asset=False,
-                      mesh_type_to_import=u.FBXImportType.FBXIT_SKELETAL_MESH)
-        put(options.skeletal_mesh_import_data, normal_import_method=u.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS,
-            vertex_color_import_option=u.VertexColorImportOption.REPLACE, import_morph_targets=False)
+        options = put(
+            u.FbxImportUI(),
+            import_materials=False,
+            import_textures=False,
+            import_as_skeletal=True,
+            import_mesh=True,
+            import_animations=False,
+            create_physics_asset=False,
+            mesh_type_to_import=u.FBXImportType.FBXIT_SKELETAL_MESH,
+        )
+        put(
+            options.skeletal_mesh_import_data,
+            normal_import_method=u.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS,
+            vertex_color_import_option=u.VertexColorImportOption.REPLACE,
+            import_morph_targets=False,
+        )
         task.options = options
     tools.import_asset_tasks([task])
     return next(o for o in task.get_objects() if not isinstance(o, u.Skeleton))
@@ -35,8 +46,12 @@ KINDS = {"BC": ("DEFAULT", "COLOR"), "N": ("NORMALMAP", "NORMAL"), "M": ("MASKS"
 textures = {}
 for path in sorted(stage.glob("T_Hand*.png")):
     compression, sampler = KINDS[path.stem.rsplit("_", 1)[1]]
-    textures[path.stem] = put(load(path), compression_settings=getattr(u.TextureCompressionSettings, "TC_" + compression),
-                              srgb=sampler == "COLOR", never_stream=True)
+    textures[path.stem] = put(
+        load(path),
+        compression_settings=getattr(u.TextureCompressionSettings, "TC_" + compression),
+        srgb=sampler == "COLOR",
+        never_stream=True,
+    )
     assert assets.save_loaded_asset(textures[path.stem], False)
 
 
@@ -48,9 +63,19 @@ def new(name, kind, factory):
 
 profile = new("SSP_HandSkin", u.SubsurfaceProfile, u.SubsurfaceProfileFactory())
 settings = profile.get_editor_property("settings")
-put(settings, enable_burley=True, enable_mean_free_path=True, mean_free_path_distance=.12, world_unit_scale=.10,
-    surface_albedo=u.LinearColor(.62, .38, .28, 1), mean_free_path_color=u.LinearColor(1., .42, .26, 1),
-    tint=u.LinearColor(1, 1, 1, 1), roughness0=.85, roughness1=1.25, lobe_mix=.80)
+put(
+    settings,
+    enable_burley=True,
+    enable_mean_free_path=True,
+    mean_free_path_distance=0.085,
+    world_unit_scale=0.10,
+    surface_albedo=u.LinearColor(0.62, 0.38, 0.28, 1),
+    mean_free_path_color=u.LinearColor(1.0, 0.42, 0.26, 1),
+    tint=u.LinearColor(1, 1, 1, 1),
+    roughness0=0.85,
+    roughness1=1.25,
+    lobe_mix=0.80,
+)
 put(profile, settings=settings)
 assert assets.save_loaded_asset(profile, False)
 
@@ -64,14 +89,19 @@ def graph(name):
         return put(lib.create_material_expression(material, getattr(u, "MaterialExpression" + kind)), **props)
 
     def sample(kind, texture):
-        return node("TextureSampleParameter2D", parameter_name=kind, texture=textures[texture],
-                    sampler_type=getattr(u.MaterialSamplerType, "SAMPLERTYPE_" + KINDS[kind][1]))
+        return node(
+            "TextureSampleParameter2D",
+            parameter_name=kind,
+            texture=textures[texture],
+            sampler_type=getattr(u.MaterialSamplerType, "SAMPLERTYPE_" + KINDS[kind][1]),
+        )
 
     def link(a, out, b, pin):
         assert lib.connect_material_expressions(a, out, b, pin), (a, pin)
 
     def give(a, out, prop):
         assert lib.connect_material_property(a, out, getattr(u.MaterialProperty, "MP_" + prop)), prop
+
     return material, node, sample, link, give
 
 
@@ -82,18 +112,18 @@ give(sample("N", "T_HandSkin_N"), "", "NORMAL")
 masks = sample("M", "T_HandSkin_M")
 give(masks, "R", "AMBIENT_OCCLUSION")
 give(masks, "G", "ROUGHNESS")
-scatter = node("LinearInterpolate", const_a=.55, const_b=1.)
+scatter = node("LinearInterpolate", const_a=0.55, const_b=1.0)
 link(masks, "B", scatter, "Alpha")
 give(scatter, "", "OPACITY")
-give(node("Constant", r=.38), "", "SPECULAR")
+give(node("Constant", r=0.38), "", "SPECULAR")
 lib.recompile_material(skin)
 assert assets.save_loaded_asset(skin, False)
 
 cloth, node, sample, link, give = graph("M_HandSleeve")
 folds = node("VertexColor")
-shade = node("LinearInterpolate", const_a=.35, const_b=1.)
+shade = node("LinearInterpolate", const_a=0.35, const_b=1.0)
 link(folds, "R", shade, "Alpha")
-worn = node("LinearInterpolate", const_a=1., const_b=1.35)
+worn = node("LinearInterpolate", const_a=1.0, const_b=1.35)
 link(folds, "G", worn, "Alpha")
 both = node("Multiply")
 link(shade, "", both, "A")
@@ -103,8 +133,8 @@ link(sample("BC", "T_HandSleeve_BC"), "", color, "A")
 link(both, "", color, "B")
 give(color, "", "BASE_COLOR")
 give(sample("N", "T_HandSleeve_N"), "", "NORMAL")
-give(node("Constant", r=.92), "", "ROUGHNESS")
-give(node("Constant", r=.25), "", "SPECULAR")
+give(node("Constant", r=0.92), "", "ROUGHNESS")
+give(node("Constant", r=0.25), "", "SPECULAR")
 give(folds, "R", "AMBIENT_OCCLUSION")
 lib.recompile_material(cloth)
 assert assets.save_loaded_asset(cloth, False)

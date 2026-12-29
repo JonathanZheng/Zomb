@@ -224,6 +224,11 @@ bool AZombCathedral::Build()
     // The hooded lamp over the breaker keeps the one goal of an outage in sight.
     const FVector Panel = World(Layout.Breaker) + FVector(90, 0, 0);
     AddOutageSpot(Panel + FVector(-62, 0, 286), Panel + FVector(0, 0, 130), 55, 420, FLinearColor(0.85f, 1.f, 0.78f), 1.3f);
+    // A weaker one finds the vestry sign, shotgun board and cache lid. It must
+    // keep its shadows, or it lights the west stair through the wall.
+    const FVector VestryWall = World(Layout.Vestry) - FVector(90, 0, 0);
+    AddOutageSpot(VestryWall + FVector(62, 0, 286),VestryWall + FVector(0, 0, 130), 60, 420,
+                  FLinearColor(0.85f, 1.f, 0.78f), 0.6f);
     BreakerHandle = Part(GetRootComponent(), Panel + FVector(-24, 0, 159), {12, 56, 14}, SupplyColor);
     PlateStrips = Glow({110, 211, 255}, 1.2f);
     for (const Point& Landing : Layout.Landings)

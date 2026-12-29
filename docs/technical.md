@@ -98,7 +98,7 @@ Apply [Afterlight’s lighting lessons](https://developers.openai.com/blog/build
 * Four nave pendants are shaded downward spots with shadows. Six other work lamps have no shadows.
 * Two stair lanterns and two gallery end lanterns light places no work lamp reaches. They run brightly on mains power and drop to about a third on battery, so those rooms darken too when the power fails. They cast shadows.
 * Five more lanterns show lit glass all the time and only cast light in an outage. The two beside the stair doors need shadows, or they shine through the tower walls. The three in the middle have none, which saves 1.3 to 1.9 ms at 60% scale. The one on the nave pier can still reach the south aisle through the low screen.
-* A small hooded lamp marks the breaker in an outage. Two exterior lights never change.
+* A small hooded lamp marks the breaker in an outage, and a weaker one the vestry sign, shotgun board and cache. Two exterior lights never change.
 * Two cool shafts from the north and east lancets light the nave floor and the west boards in an outage. The work lamps drown them, so they are off while power is on.
 * Lamp glass, window panes and stair nosings glow through `M_Glow`. The nosings stay faintly visible in the dark.
 * Thin volumetric haze runs on a coarse grid. Exposure is fixed, so a power cut shows at full strength and nothing brightens the dark again.
@@ -133,7 +133,7 @@ Each figure is the mean linear brightness of a view in an outage as a share of t
 | Organ loft | Not taken | 200% | 28% |
 | South aisle | Not taken | 47% | 33% |
 
-The west stair is the clearest change. It used to keep 40% because a lantern beside the west doors shone through the tower wall. The boards and west doors stay highest because the night outside does not change. The aisle view stands next to a lantern. Before the last change the organ loft and the upper stair were brighter in an outage than with power on. The vestry sign is hard to read in an outage, but the arrows on the floor lead to it.
+The west stair is the clearest change. It used to keep 40% because a lantern beside the west doors shone through the tower wall. The boards and west doors stay highest because the night outside does not change. The aisle view stands next to a lantern. Before the last change the organ loft and the upper stair were brighter in an outage than with power on. The figures predate the vestry lamp, so views of the vestry now keep more of their light.
 
 ### Options compared
 

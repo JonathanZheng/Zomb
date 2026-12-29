@@ -349,8 +349,11 @@ void AZombCathedral::BuildDoor(FVector Base, bool bWest)
     // The grille always blocks players. Only infected pass a breach.
     auto* Barrier = NewObject<UBoxComponent>(this);
     Barrier->SetupAttachment(GetRootComponent());
-    Barrier->SetRelativeLocation(Base + FVector(0, 0, 150));
-    Barrier->SetBoxExtent({16, 150, 150});
+    // The grille projects into the nave. Extend it to the ceiling so
+    // a player dropping from the gallery cannot land on its top edge.
+    constexpr double HalfHeight = 1380. / 2;
+    Barrier->SetRelativeLocation(Base + FVector(0, 0, HalfHeight));
+    Barrier->SetBoxExtent({16, 150, HalfHeight});
     Barrier->SetCollisionObjectType(ECC_WorldDynamic);
     Barrier->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
     Barrier->SetCollisionResponseToAllChannels(ECR_Ignore);

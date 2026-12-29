@@ -1400,6 +1400,129 @@ bool FZombJumpSmoke::RunTest(const FString& Parameters)
     return true;
 }
 
+// Stop on the first landing so a second step cannot hide a perch. Let
+// the pair break in and follow the normal routes to the idle defender.
+class FZombGalleryDrops final : public IAutomationLatentCommand
+{
+public:
+    explicit FZombGalleryDrops(FAutomationTestBase& InTest) : Test(InTest)
+    {
+        for (double Side : {-1., 1.})
+        {
+            // Include the two 15 degree jumps from (40,620) and (2360,620)
+            // that catch a door blocker if it stops at the lintel.
+            for (double Offset : {40., 150., 260.})
+                for (int32 Angle = 0; Angle <= 60; Angle += 5)
+                    Cases.Add({1200 + Side * (1200 - Offset), Side * Angle, Offset == 40 && Angle == 15});
+
+            // Both shoulders of each pier and the aisle wall below the rail.
+            for (double Pier : {600., 1200., 1800.})
+            {
+                Cases.Add({Pier + Side * 40, 0.});
+                for (double Angle : {-30., -15., 0., 15., 30.})
+                    Cases.Add({Pier + Side * 95, Side * Angle});
+            }
+            for (double Angle : {-20., 0., 20.})
+            {
+                Cases.Add({1200 + Side * 380, Angle});
+                // Turn away from the nave and jump at the organ or choir sill.
+                Cases.Add({1200 + Side * 900, 180 + Angle});
+            }
+        }
+    }
+
+    bool Update() override
+    {
+        auto* World = GameWorld();
+        auto* Mode = World ? World->GetAuthGameMode<AZombGameMode>() : nullptr;
+        auto* Player = Mode ? Cast<AZombPlayer>(UGameplayStatics::GetPlayerCharacter(World, 0)) : nullptr;
+        if (!Test.TestNotNull(TEXT("Defender"), Player))
+        {
+            if (Index || Frame)
+                RestoreClock();
+            return true;
+        }
+
+        const auto& Route = Cases[Index];
+        auto& Movement = *Player->GetCharacterMovement();
+        if (Frame == 0)
+        {
+            if (Index == 0)
+            {
+                PreviousDelta = FApp::GetFixedDeltaTime();
+                bWasFixed = FApp::UseFixedTimeStep();
+                FApp::SetFixedDeltaTime(1.0 / 60);
+                FApp::SetUseFixedTimeStep(true);
+            }
+            const auto Door = Route.X < 1200 ? Zomb::Entrance::West : Zomb::Entrance::Side;
+            Mode->StartSiege({Zomb::Spawn(Door), Zomb::Spawn(Door)});
+            Player->SetActorLocation({Route.X, 620, 591}, false, nullptr, ETeleportType::TeleportPhysics);
+            Movement.SetMovementMode(MOVE_Walking);
+            bAirborne = bLanded = false;
+        }
+        const FVector Feet = Player->Feet();
+        bAirborne |= Frame > 10 && Movement.IsFalling();
+        if (Frame == 10) // About 30 cm of walking from rest.
+            Tap(*World->GetFirstPlayerController(), EKeys::SpaceBar);
+        if (!bLanded && bAirborne && Movement.IsMovingOnGround())
+        {
+            bLanded = true;
+            Movement.StopMovementImmediately();
+            Test.TestEqual(TEXT("No fall damage"), Mode->Drill().State().Health, 100);
+            // A steep turn can put us on the stairs or the rail. Once
+            // past the gallery lip the only safe landing is the nave.
+            if (Route.bExpectNave || Feet.Y < 446)
+                Test.TestTrue(FString::Printf(TEXT("Nave landing from X %.0f angle %.0f at %s"),
+                    Route.X, Route.Angle, *Feet.ToString()), FMath::Abs(Feet.Z) < 5);
+        }
+        if (!bLanded)
+            Player->AddMovementInput(FRotator(0, Route.Angle - 90, 0).Vector());
+        const bool bHit = Mode->Drill().State().Health < 100;
+        if (++Frame < 60 * 50 && !bHit)
+            return false;
+
+        Test.TestTrue(FString::Printf(TEXT("Walker reaches X %.0f angle %.0f at %s"),
+            Route.X, Route.Angle, *Feet.ToString()), bLanded && bHit);
+        UE_LOG(LogTemp, Verbose, TEXT("Drop X %.0f angle %.0f: %s hit %d in %d frames"),
+            Route.X, Route.Angle, *Feet.ToString(), bHit, Frame);
+        Mode->RestartDrill();
+        Frame = 0;
+        if (++Index < Cases.Num())
+            return false;
+        RestoreClock();
+        UE_LOG(LogTemp, Display, TEXT("Gallery landing and attack checks: %d"), Index);
+        return true;
+    }
+
+private:
+    void RestoreClock() const
+    {
+        FApp::SetUseFixedTimeStep(bWasFixed);
+        FApp::SetFixedDeltaTime(PreviousDelta);
+    }
+
+    struct FRoute
+    {
+        double X, Angle;
+        bool bExpectNave = false;
+    };
+    FAutomationTestBase& Test;
+    TArray<FRoute> Cases;
+    double PreviousDelta = 0;
+    bool bWasFixed = false;
+    int32 Index = 0, Frame = 0;
+    bool bAirborne = false, bLanded = false;
+};
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZombGallerySmoke, "Zomb.Greybox.Gallery",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FZombGallerySmoke::RunTest(const FString& Parameters)
+{
+    AddCommand(new FZombGalleryDrops(*this));
+    return true;
+}
+
 // Run with -ZombSightCaptures on a rendered viewport to record the same
 // sight pictures used for the live fire checks.
 class FZombSights final : public IAutomationLatentCommand

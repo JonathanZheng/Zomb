@@ -191,6 +191,23 @@ bool AZombCathedral::Build()
             else
                 Tint(Batch, SurfaceTint(Item.Kind));
         }
+        // Keep the shot gaps above the aisle wall and choir sill. Only the
+        // defender needs the extra height, including at the pier shoulders.
+        if (Item.PlayerFenceTop > 0)
+        {
+            const double Top = Item.Center.Z + Item.Size.Z / 2;
+            const double Height = Item.PlayerFenceTop - Top;
+            auto* Fence = NewObject<UBoxComponent>(this);
+            Fence->SetupAttachment(GetRootComponent());
+            Fence->SetRelativeLocation({Item.Center.X, Item.Center.Y, Top + Height / 2});
+            Fence->SetBoxExtent({Item.Size.X / 2, Item.Size.Y / 2, Height / 2});
+            Fence->SetCollisionObjectType(ECC_WorldDynamic);
+            Fence->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+            Fence->SetCollisionResponseToAllChannels(ECR_Ignore);
+            Fence->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+            Fence->SetGenerateOverlapEvents(false);
+            Fence->RegisterComponent();
+        }
         Batch->AddInstance(FTransform(FRotator(Item.Pitch, Item.Yaw, Item.Roll),
             World(Item.Center), World(Item.Size) / 100.0), false);
     }
@@ -337,8 +354,11 @@ void AZombCathedral::BuildDoor(FVector Base, bool bWest)
     // The grille always blocks players. Only infected pass a breach.
     auto* Barrier = NewObject<UBoxComponent>(this);
     Barrier->SetupAttachment(GetRootComponent());
-    Barrier->SetRelativeLocation(Base + FVector(0, 0, 150));
-    Barrier->SetBoxExtent({16, 150, 150});
+    // The grille projects into the nave. Extend it to the ceiling so
+    // a player dropping from the gallery cannot land on its top edge.
+    constexpr double HalfHeight = 1380. / 2;
+    Barrier->SetRelativeLocation(Base + FVector(0, 0, HalfHeight));
+    Barrier->SetBoxExtent({16, 150, HalfHeight});
     Barrier->SetCollisionObjectType(ECC_WorldDynamic);
     Barrier->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
     Barrier->SetCollisionResponseToAllChannels(ECR_Ignore);
@@ -505,6 +525,10 @@ void AZombCathedral::AddShotgun(USceneComponent* Parent)
     const FColor Steel(152, 159, 172); // Pale enough to read against its iron backing.
     const FColor Wood(159, 106, 68);
     Part(Parent, {22, 0, 3}, {60, 3, 3}, Steel); // Barrel
+    // Top of the front bead and both shoulders of the rear notch at 5.5 cm.
+    Part(Parent, {50, 0, 5}, {.6, .5, 1}, SupplyColor);
+    for (double Side : {-1., 1.})
+        Part(Parent, {-8, Side * .65, 5}, {1, .8, 1}, IronColor);
     Part(Parent, {18, 0, -1}, {50, 3, 3}, Steel); // Tube
     Part(Parent, {20, 0, -1}, {18, 5, 5}, SupplyColor); // Pump
     Part(Parent, {-10, 0, 0}, {22, 4.5, 8}, Steel);

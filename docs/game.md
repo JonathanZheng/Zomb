@@ -15,12 +15,12 @@ Hold an entrance, listen for a second attack, choose what to carry upstairs and 
 ```text
                      WEST                               EAST
 Upper floor    A == organ loft == open gallery == choir rail == B
-                      |         sight only          |
+                      |         drop to nave        |
 Ground floor   A == west doors ===== nave ===== side gate == B
                  \== vestry ===== south aisle == breaker ==/
 ```
 
-Matching A and B are enclosed west and east stairs. The gallery overlooks the central lane. Its parapet prevents drops. Both ground routes connect at the stair landings. The vestry holds the shotgun and one cache. The breaker has the other. The loft holds an axe rack for orientation, with no spare ammunition.
+Matching A and B are enclosed west and east stairs. The gallery overlooks the central lane. Jump over its rail to drop into the nave without taking damage. Both ground routes connect at the stair landings. The vestry holds the shotgun and one cache. The breaker has the other. The loft holds an axe rack for orientation, with no spare ammunition.
 
 The west stair offers a short retreat from the doors. The east stair gives a longer flanking route past the breaker. A carried plank prevents sprinting and two-handed attacks. Drop it to flee and it stays there. Retreat leaves the abandoned entrance exposed to continued attacks. A breached opening stays open until rebuilt by hand.
 
@@ -48,7 +48,7 @@ Start with 100 health, an axe, a loaded 12-round pistol, 24 spare rounds, two st
 
 ## A fight at arm's length
 
-Pistol hits deal 25 damage, doubled on headshots. The pump shotgun delivers eight 25-damage pellets inside a 3.5 degree cone, which the crosshair draws as a circle, and an interruptible shell reload. It fires every 0.9 s and loads one shell every 0.6 s. Firing, changing weapon or taking a plank stops the reload and keeps the shells already loaded. The axe deals 50 per swing and staggers light enemies. Each swing spends 25 of 100 stamina. Sprint drains 20 per second and resting restores 20 per second. Keep a reserve to escape.
+Pistol hits deal 25 damage, doubled on headshots. The pump shotgun delivers eight 25-damage pellets inside a cone with a half-angle of 3.5 degrees at the hip or 2 degrees when aimed. The crosshair shows that cone as a circle. The shotgun fires every 0.9 s and loads one shell every 0.6 s. Firing, changing weapon or taking a plank stops the reload and keeps the shells already loaded. The axe deals 50 per swing and staggers light enemies. Each swing spends 25 of 100 stamina. Sprint drains 20 per second and resting restores 20 per second. Keep a reserve to escape.
 
 | Threat | Health | Player / board damage per hit | Tell and response |
 | --- | ---: | ---: | --- |

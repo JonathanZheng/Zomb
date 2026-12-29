@@ -83,12 +83,13 @@ The [game](docs/game.md), [technical](docs/technical.md) and [art](docs/art.md) 
 
 ## Credits
 
-Both are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The start and pause screens credit them too.
+All three are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The start and pause screens credit them too.
 
 - Shotgun adapted from [Remington 870 Wingmaster (1978) DeLuxe](https://sketchfab.com/3d-models/remington-870-wingmaster-1978-deluxe-2ed20e236b9742dab476216f6d98b6a3) by [deadcomrade](https://sketchfab.com/deadcomrade)
 - Shells adapted from [Ithaca Model 37 Riot Shotgun](https://sketchfab.com/3d-models/ithaca-model-37-riot-shotgun-8caca0af16a74184bb63758f7b58c22a) by [8sianDude](https://sketchfab.com/haoliu95)
+- Hands adapted from [Arm](https://sketchfab.com/3d-models/arm-76c7f128c3fd427ca939c3050ae95e26) by [Just8](https://sketchfab.com/Just8)
 
-Both were split into moving parts, reduced and cleared of makers' marks, and the gun's steel was darkened. The [shotgun notes](Art/Shotgun/README.md) list every change.
+The gun and shells were split into moving parts, reduced and cleared of makers' marks, and the gun's steel was darkened. The arm was reduced, rigged, relit, mirrored for a second hand and dressed in a sleeve. The [shotgun notes](Art/Shotgun/README.md) and [hand notes](Art/Hands/README.md) list every change.
 
 ## Accessibility gaps
 

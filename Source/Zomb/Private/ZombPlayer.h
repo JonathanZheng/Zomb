@@ -7,6 +7,7 @@
 class AZombGameMode;
 class UCameraComponent;
 class UStaticMeshComponent;
+class UZombHand;
 
 UCLASS()
 class AZombPlayer final : public ACharacter
@@ -75,4 +76,8 @@ private:
     TObjectPtr<UStaticMeshComponent> Hull;
     UPROPERTY()
     TObjectPtr<UStaticMeshComponent> Plank;
+    UPROPERTY()
+    TObjectPtr<UZombHand> RightHand;
+    UPROPERTY()
+    TObjectPtr<UZombHand> LeftHand;
 };
